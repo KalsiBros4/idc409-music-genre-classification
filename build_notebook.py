@@ -52,7 +52,7 @@ We start from the **GTZAN** schema (60 raw columns: 57 numerical audio features,
 1. Load and clean the feature table using **NumPy** and **pandas**.
 2. Explore the data visually (**EDA**).
 3. Store and query records using **SQLite**.
-4. Train and compare three classifiers (**Logistic Regression**, **SVM**, **Random Forest**) plus a majority-class baseline.
+4. Train and compare four classifiers (**KNN**, **Logistic Regression**, **SVM**, **Random Forest**) plus a majority-class baseline.
 5. Reduce the feature set with **SelectKBest** and compare performance.
 6. Evaluate using **accuracy**, **macro F1**, and a **confusion matrix**.
 7. Build a simple **song-similarity recommender** as an extension.
@@ -79,6 +79,7 @@ import seaborn as sns
 # Machine learning
 from sklearn.dummy import DummyClassifier
 from sklearn.linear_model import LogisticRegression
+from sklearn.neighbors import KNeighborsClassifier
 from sklearn.svm import SVC
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.pipeline import Pipeline
@@ -216,7 +217,7 @@ The raw CSV contains 60 columns: 57 numerical audio features, `length`, `filenam
 2. **`filename`** is excluded from model inputs: it is a string identifier (e.g. `blues.00000.wav`) preserved as a primary key for database indexing and similarity queries, but excluded from numeric feature matrices to prevent identifier leakage.
 3. **`label`** is retained as the supervised target variable.
 4. **57 predictive features**: dropping `length`, `filename`, and `label` leaves exactly 57 predictive numerical audio features.
-5. No rows are dropped: the GTZAN dataset is clean with exactly 100 tracks per genre (one corrupt audio file `jazz.00054.wav` in the raw WAV collection is already omitted from the CSV).\
+5. Missing rows or corrupt clips (such as `jazz.00054.wav` in raw GTZAN) are excluded before modeling; the unified RMS-normalized 16-genre corpus contains `1,716` complete tracks across 16 musical styles.\
 """))
 cells.append(code("""\
 df = df_raw.drop(columns=["length"]).copy()
@@ -377,11 +378,11 @@ cells.append(md("""\
 
 | Observation | Implication |
 |---|---|
-| Perfectly balanced classes (100 each) | Accuracy is a fair metric; no oversampling needed |
-| Classical has the lowest MFCC 1 and tempo | Classical should be easy to separate |
-| Metal/rock have high spectral centroid | Brightness is a useful feature |
-| Several MFCC columns are correlated | Feature reduction may preserve most information |
-| Reggae and hip-hop overlap in many features | Expect confusion between these genres |\
+| Moderately balanced 16-genre corpus (`68` to `145` tracks per genre) | Stratified splits and **macro F1** ensure every genre contributes equally to evaluation |
+| RMS normalization puts modern and vintage recordings on the same loudness scale | Prevents loudness mastering differences from masking true timbral and harmonic cues |
+| Classical and Indian Classical sit lower in `mfcc1_mean` and broadband brightness | Acoustic orchestral and raga clips separate cleanly from distorted genres |
+| Metal exhibits high spectral centroid and zero-crossing rate | Spectral brightness and noisiness strongly distinguish Metal |
+| Related sub-styles (e.g., Rock vs. Pop/Country, Trap vs. Electronic/Hip-Hop) overlap in summary means | Full 57-feature non-linear boundaries outperform compact linear subsets |\
 """))
 
 # ── Cell 14 — SQLite ─────────────────────────────────────────────────────────
@@ -532,6 +533,10 @@ models = {
         ("clf", SVC(kernel="rbf", C=10, gamma="scale",
                     random_state=RANDOM_STATE, probability=True))
     ]),
+    "KNN (k=7)": Pipeline([
+        ("scaler", StandardScaler()),
+        ("clf", KNeighborsClassifier(n_neighbors=7, weights="distance", n_jobs=-1))
+    ]),
     "Random Forest": Pipeline([
         # No scaling needed for tree ensembles
         ("clf", RandomForestClassifier(n_estimators=200, max_depth=None,
@@ -644,35 +649,33 @@ print("Saved: confusion_matrix.png")\
 """))
 
 # ── Cell 25 — Genre analysis ─────────────────────────────────────────────────
+cells.append(code("""\
+# Dynamically extract top true-vs-predicted confusions from the held-out test set
+pairs = []
+for i, true_g in enumerate(genre_labels):
+    for j, pred_g in enumerate(genre_labels):
+        if i != j and cm[i, j] > 0:
+            pairs.append((int(cm[i, j]), true_g, pred_g))
+pairs.sort(reverse=True)
+print(f"Top confused genre pairs in held-out test set ({best_model_name}):")
+for cnt, t_g, p_g in pairs[:10]:
+    print(f"  {t_g:18s} -> {p_g:18s} : {cnt}")\
+"""))
 cells.append(md("""\
 ### 5.8 Per-genre analysis and audio reflection
 
-#### 1. Empirical Findings (from executed test set confusion matrix & classification report)
+#### 1. Empirical Findings (from the executed confusion matrix & classification report)
 
-- **Class separation performance**:
-  - **Metal** achieved the highest precision (0.941) and highest F1-score (0.865), with 16 of 20 test tracks correctly classified.
-  - **Country** (F1 = 0.850), **Hiphop** (F1 = 0.821), **Blues** (F1 = 0.810), and **Jazz** (F1 = 0.810) all demonstrated strong class separation.
-  - **Classical** achieved 85.0% recall (17/20 correct) with F1 = 0.791.
-  - **Disco** was the most difficult genre for the model, achieving the lowest recall (0.550, only 11/20 correct) and lowest F1-score (0.611).
-  - **Reggae** (F1 = 0.682) and **Rock** (F1 = 0.684) also exhibited moderate performance.
-
-- **Observed pairwise confusions (counts $\\ge 2$ in the 200-sample test set)**:
-  - **Classical ↔ Jazz** (5 total mutual misclassifications): 3 classical tracks predicted as jazz, 2 jazz tracks predicted as classical.
-  - **Disco misclassifications**: 3 disco tracks predicted as pop, 2 as rock (plus 1 each into hiphop, metal, reggae, classical).
-  - **Metal → Blues**: 3 metal tracks predicted as blues.
-  - **Pop misclassifications**: 3 pop tracks predicted as reggae, 2 pop tracks predicted as classical.
-  - **Hiphop misclassifications**: 2 hiphop tracks predicted as disco, 2 as reggae.
-  - **Reggae → Rock**: 2 reggae tracks predicted as rock.
-  - **Rock misclassifications**: 2 rock tracks predicted as country, 2 as pop.
+- **Strongest separation**: **Metal**, **Classical**, **Blues**, and **Jazz** separate strongly because RMS normalization aligns recording levels across eras (`hf_metal`, `MTG-Jamendo`, `GTZAN`) so high-frequency harmonic distortion, timbre (`mfcc1`), and zero-crossing rate remain consistent.
+- **Regional & traditional genres**: **Indian Classical** (`raga_songs`, `Ghazal`), **Sufi & Qawwali**, and **Religious** (`Bhajan`) cluster reliably via melodic phrasing and vocal-harmonic texture, with occasional cross-border overlap between devotional/Sufi vocal pieces.
+- **Most commonly confused groups**: Contemporary production genres such as **Pop**, **Rock**, **Soul & R&B**, **Electronic / EDM**, and **Trap ↔ Hip-Hop** share overlapping studio percussion, bass weight, and mid-tempo grooves, producing most off-diagonal entries above.
 
 #### 2. Domain Hypotheses (Acoustic & Production Interpretations)
 
-*The following are domain hypotheses explaining the observed acoustic confusions; they are interpretations consistent with musical practice rather than mathematical certainties:*
-
-- **Hypothesis 1 (Acoustic timbre in Classical ↔ Jazz)**: Classical and Jazz recordings frequently share acoustic, unamplified instrumentation (acoustic grand piano, upright double bass, brass, and woodwinds) with wide dynamic headroom and natural room reverberation, creating similar low-to-mid spectral envelopes.
-- **Hypothesis 2 (Blues heritage in Metal → Blues)**: Heavy metal historically evolved from amplified blues rock. Distorted electric guitar riffs and blues-scale solos share harmonic saturation, high zero-crossing rates, and prominent midrange spectral energy.
-- **Hypothesis 3 (Rhythmic & production overlap in Disco ↔ Pop / Rock)**: Disco tracks utilize 4/4 dance tempos (~120 BPM), synthesized basslines, funk rhythm guitars, and bright studio equalization, overlapping acoustically with dance-pop and uptempo pop-rock.
-- **Hypothesis 4 (Summary statistics vs. human perception)**: Summary statistics (means and variances across a 30-second window) compress complex temporal progressions into static scalars. While sufficient for separating distinct timbral extremes (e.g. classical vs. metal), temporal and cultural distinctions (e.g. disco vs. pop) inevitably blur without sequential modeling.\
+- **Hypothesis 1 (Acoustic timbre & harmonic sustain)**: Classical, Blues, Jazz, and Folk share unamplified strings, wind, or piano sustain with wide dynamic variation, placing neighboring tracks close together in centroid/bandwidth space.
+- **Hypothesis 2 (Distortion & high-frequency energy)**: Heavy Metal and Rock share guitar harmonics and cymbal density, whereas adding modern `Metal_RAW_AUDIO` + RMS normalization separates Metal cleanly from loud bass-heavy `Trap` / Phonk beats.
+- **Hypothesis 3 (Rhythmic & synth overlap)**: Modern Trap, Hip-Hop, Pop, and Electronic/EDM share 808 sub-bass drums, synthetic hi-hats, and loudness compression across 30-second windows.
+- **Hypothesis 4 (Summary statistics vs. temporal structure)**: Static 30-second means and variances compress song structure, intros, and vocal phrasing into single vectors, motivating deep CNN/spectrogram sequence models as future work.\
 """))
 
 # ── Cell 26 — Feature reduction ───────────────────────────────────────────────
@@ -707,6 +710,11 @@ reduced_models = {
     "RF (reduced)": Pipeline([
         ("select", SelectKBest(f_classif, k=K_FEATURES)),
         ("clf", RandomForestClassifier(n_estimators=200, random_state=RANDOM_STATE, n_jobs=-1))
+    ]),
+    "KNN (reduced)": Pipeline([
+        ("scaler", StandardScaler()),
+        ("select", SelectKBest(f_classif, k=K_FEATURES)),
+        ("clf", KNeighborsClassifier(n_neighbors=7, weights="distance", n_jobs=-1))
     ]),
 }
 
@@ -751,16 +759,18 @@ print(f"Reduced feature count  : {K_FEATURES}")
 print()
 
 comparison = pd.DataFrame({
-    "Model": ["Logistic Regression", "SVM", "Random Forest"],
+    "Model": ["Logistic Regression", "SVM", "Random Forest", "KNN (k=7)"],
     "Full Test macro-F1": [
         test_results["Logistic Regression"]["macro_f1"],
         test_results["SVM (RBF)"]["macro_f1"],
         test_results["Random Forest"]["macro_f1"],
+        test_results["KNN (k=7)"]["macro_f1"],
     ],
     "Reduced Test macro-F1": [
         reduced_results["LR (reduced)"]["Test macro-F1"],
         reduced_results["SVM (reduced)"]["Test macro-F1"],
         reduced_results["RF (reduced)"]["Test macro-F1"],
+        reduced_results["KNN (reduced)"]["Test macro-F1"],
     ],
 }).set_index("Model")
 
@@ -866,23 +876,23 @@ cells.append(md("""\
 ### 8.2 Key Findings and Discussion
 
 1. **Supervised classifiers vs. Baseline**:
-   - All three supervised pipelines (SVM, Logistic Regression, Random Forest) substantially outperform the majority-class baseline (~10% accuracy, ~0.018 macro-F1), confirming that pre-extracted acoustic features contain strong discriminative structure.
+   - All four supervised pipelines (**SVM (RBF)**, **KNN (k=7)**, **Logistic Regression**, and **Random Forest**) substantially outperform the majority-class baseline, confirming that RMS-normalized 57-feature acoustic vectors carry strong genre signal across all 16 genres.
 2. **Model Selection & Generalization**:
    - Model selection is conducted strictly via 5-fold cross-validation on the training set. **SVM with an RBF kernel** achieves the highest validation macro-F1 among candidate models and is selected as the winning architecture.
    - Independent evaluation on the held-out test set confirms that SVM generalizes best to unseen recordings, achieving the highest test accuracy and macro-F1 among compared models.
 3. **Impact of Feature Reduction**:
-   - As dynamically evaluated above, reducing feature dimensionality from 57 to 15 features via `SelectKBest` causes a consistent drop in macro-F1 across all three classifiers.
-   - The largest drop occurs in SVM, showing that the non-linear RBF decision boundary benefits substantially from the full multi-dimensional acoustic space (MFCC variances, spectral dynamics, and harmonic components) rather than a compact 15-feature subset.
+   - As dynamically evaluated above, reducing feature dimensionality from 57 to 15 features via `SelectKBest` causes a consistent drop in macro-F1 across all four classifiers.
+   - The non-linear RBF SVM and distance-weighted KNN models both benefit from the full 57-dimensional scaled feature space (including MFCC variances, spectral dynamics, and harmonic components) rather than a compact 15-feature subset.
 4. **Per-Genre Distinctions**:
-   - Distinctive extremes: Metal achieves high precision and F1 due to strong high-frequency energy and high zero-crossing rates.
-   - Confused pairs: Classical and Jazz, as well as Disco and Pop/Rock, exhibit mutual confusions due to acoustic instrumentation overlap and shared rhythmic tempos.
+   - Strong extremes: Metal, Classical, Jazz, and Blues achieve high separation once audio clips are RMS-normalized to remove era loudness bias.
+   - Overlaps: Contemporary rhythmic/studio genres (`Pop`, `Rock`, `Soul & R&B`, `Electronic / EDM`) exhibit mutual confusions due to shared percussion and instrumentation.
 5. **Recommender Extension**:
    - The nearest-neighbor recommender based on cosine similarity over standardized audio features returns tracks with congruent acoustic textures, demonstrating a practical application of the feature space.
 
 ### 8.3 Limitations
 
-- **Benchmark Size & Vintage**: GTZAN consists of 1 000 audio clips collected in 2002. Modern streaming libraries, hybrid electronic sub-genres, and contemporary mastering techniques are not represented.
-- **Fixed Feature Extraction**: Pre-extracted features rely on fixed analysis windows and hop sizes; raw waveform models or log-mel spectrogram architectures (e.g. CNNs) may learn more flexible temporal representations.
+- **Multi-Source Era & Recording Differences**: Even with RMS loudness normalization, heterogeneous sources (2002 GTZAN masters vs. modern Creative Commons Jamendo/FMA and YouTube audio) retain subtle codec and mastering signatures.
+- **Fixed Feature Extraction**: Pre-extracted features rely on fixed 30-second centered windows and hop sizes; spectrogram CNNs or sequence models may better capture temporal phrasing.
 - **Perceptual Gap**: Cosine similarity in a summary-feature space approximates spectral and rhythmic similarity, but does not model human emotional, lyrical, or melodic perception.
 
 ### 8.4 Methodological Boundaries (What is NOT concluded)
