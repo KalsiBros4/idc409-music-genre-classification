@@ -21,7 +21,7 @@ We use the **GTZAN Music Genre Classification** dataset (1 000 tracks across 10 
 | Database (read, write, modify) | SQLite via `src/database_utils.py` and notebook Section 4 |
 | Exploratory Data Analysis | Section 3: genre balance, tempo, spectral centroid, MFCC plots, correlation heatmap |
 | Feature understanding and reduction | Section 6: SelectKBest k=15 vs full 57 features |
-| Machine-learning model | Sections 5–6: Baseline, LR, SVM, Random Forest |
+| Machine-learning model | Sections 5–6: Baseline, KNN, LR, SVM, Random Forest |
 | Evaluation metrics | Accuracy, macro F1, confusion matrix, per-class report |
 | GitHub | This repository |
 
@@ -165,9 +165,10 @@ The helper functions are in `src/database_utils.py`. The database file is exclud
 
 ### Models compared
 1. **Baseline** — DummyClassifier (majority class) — lower bound
-2. **Logistic Regression** — linear classifier with StandardScaler and L-BFGS solver
-3. **SVM (RBF kernel)** — margin-based, C=10, scaled features
-4. **Random Forest** — 200 trees, no scaling required
+2. **Logistic Regression** — linear classifier with `StandardScaler` and L-BFGS solver
+3. **KNN (k=7)** — distance-weighted k-nearest neighbors with `StandardScaler`
+4. **SVM (RBF kernel)** — margin-based, `C=10`, scaled features
+5. **Random Forest** — 200 trees, no scaling required
 
 ### Evaluation metrics
 - Test accuracy
@@ -176,31 +177,31 @@ The helper functions are in `src/database_utils.py`. The database file is exclud
 - Per-class precision, recall, F1 (classification report)
 - Confusion matrix (labelled plot)
 
-### Results — Real GTZAN Dataset (verified, executed)
+### Results — Unified 16-Genre Corpus (verified, executed)
 
-The notebook was executed end-to-end on the real GTZAN dataset (1 000 tracks, 10 genres).
+The notebook was executed end-to-end on the unified RMS-normalized 16-genre dataset (`1,716` tracks across 16 musical genres, 80/20 stratified split).
 
 | Model | CV Macro-F1 | Test Accuracy | Test Macro-F1 |
 |---|---|---|---|
-| Baseline (Majority) | 0.018 | 0.100 | 0.018 |
-| Random Forest | 0.697 | 0.690 | 0.682 |
-| Logistic Regression | 0.717 | 0.710 | 0.711 |
-| **SVM (RBF)** | **0.748** | **0.765** | **0.764** |
+| Baseline (Majority) | 0.0097 | 0.0843 | 0.0097 |
+| Logistic Regression | 0.5957 | 0.6512 | 0.6391 |
+| KNN (k=7) | 0.6100 | 0.6163 | 0.5942 |
+| Random Forest | 0.6414 | 0.6395 | 0.6261 |
+| **SVM (RBF)** | **0.6826** | **0.6715** | **0.6581** |
 
 **Feature reduction (SelectKBest k=15 vs full 57 features):**
 
 | Model | Full Macro-F1 | Reduced Macro-F1 | Change |
 |---|---|---|---|
-| Logistic Regression | 0.711 | 0.650 | -0.061 |
-| SVM | 0.764 | 0.653 | -0.111 |
-| Random Forest | 0.682 | 0.631 | -0.051 |
+| Logistic Regression | 0.6391 | 0.4825 | -0.1566 |
+| SVM | 0.6581 | 0.5354 | -0.1227 |
+| Random Forest | 0.6261 | 0.5434 | -0.0827 |
+| KNN (k=7) | 0.5942 | 0.5029 | -0.0913 |
 
-> On the real dataset, reducing features **decreased** performance — the full 57-feature set carries useful signal that SelectKBest with 15 features discards. This is an honest, informative finding.
+> Across all four classifiers, reducing features **decreased** performance — the full 57-feature set carries useful signal that SelectKBest with 15 features discards.
 
 **Top 15 features selected (ANOVA F-score):**
-`chroma_stft_mean`, `mfcc1_mean`, `spectral_bandwidth_mean`, `rolloff_mean`,
-`spectral_centroid_mean`, `spectral_centroid_var`, `mfcc4_mean`, `perceptr_var`,
-`mfcc2_mean`, `rms_mean`, `chroma_stft_var` + 4 others
+`chroma_stft_mean`, `spectral_bandwidth_mean`, `mfcc2_mean`, `perceptr_var`, `rolloff_mean`, `spectral_centroid_mean`, `spectral_centroid_var`, `mfcc8_mean`, `zero_crossing_rate_mean`, `rolloff_var`, `mfcc1_mean`, `mfcc6_mean`, `mfcc4_mean`, `harmony_var`, `mfcc12_mean`
 
 ---
 
@@ -208,26 +209,23 @@ The notebook was executed end-to-end on the real GTZAN dataset (1 000 tracks, 10
 
 - **Original feature count**: 57 (from 60 raw CSV columns, excluding `length`, `filename`, `label`)
 - **Reduced feature count**: 15 (SelectKBest, ANOVA F-score)
-- **Top selected features**: include `chroma_stft_mean`, `mfcc1_mean`, `spectral_bandwidth_mean`, `rolloff_mean`, `spectral_centroid_mean`, `spectral_centroid_var`, `mfcc4_mean`, `perceptr_var`, `mfcc2_mean`, `rms_mean`, `chroma_stft_var`.
-- **Result**: on the real GTZAN dataset, reducing features from 57 to 15 caused macro-F1 to decline across all three classifiers (LR: -0.061, SVM: -0.111, RF: -0.051). This demonstrates that the full 57-dimensional acoustic feature space carries valuable complementary information that SelectKBest discards.
+- **Result**: reducing features from 57 to 15 caused macro-F1 to decline across all four classifiers (LR: -0.1566, SVM: -0.1227, KNN: -0.0913, RF: -0.0827), showing that non-linear decision boundaries and distance metrics benefit from the full 57-dimensional acoustic representation.
 
 ---
 
 ## Genre confusion (audio/AI reflection)
 
-Evidence from the confusion matrix and classification report of the best model (SVM RBF):
-- **Metal** achieved the highest precision (0.94) and F1-score (0.86), though 3 tracks were misclassified as blues due to shared guitar distortion and pentatonic blues roots.
-- **Classical ↔ Jazz** exhibited the highest mutual confusion (3 classical -> jazz, 2 jazz -> classical; 5 total) due to shared dynamic acoustic instrumentation (pianos, upright basses, woodwinds) and lower continuous percussiveness.
-- **Disco** had the lowest recall (0.55, F1 = 0.61), commonly confused with pop (3 tracks), rock (2 tracks), and others due to danceable rhythms, shared instrumentation, and upbeat tempos.
-- **Rock ↔ Country** (2 rock -> country, 1 country -> rock) overlap due to similar band arrangements, guitar textures, and mid-tempo rhythmic structures.
-- **Pop → Reggae** (3 tracks) and **Pop ↔ Classical** (2 tracks) reflect diverse acoustic arrangements within pop.
+Evidence from the executed confusion matrix on the 16-genre held-out test set (`SVM (RBF)`):
+- **Strong separation**: **Metal**, **Classical**, **Blues**, and **Jazz** separate reliably once RMS loudness normalization removes era mastering bias between 2002 GTZAN masters and modern streaming recordings (`GaspardNW/Metal_RAW_AUDIO`).
+- **Top pairwise confusions**: **Reggae → Hip-Hop** (4), **Pop → Electronic/EDM** (4), **Sufi & Qawwali → Pop** (3), **Soul & R&B → Rock** (3), **Rock → Blues** (3), **Religious (Bhajan) → Sufi & Qawwali** (3), **Country → Rock** (3), and **Trap → Hip-Hop** (2).
+- **Acoustic explanation**: Reggae/Hip-Hop and Pop/Electronic share drum grooves and synth basslines; Rock shares guitar riffs with Blues and Country; Indian devotional vocals (`Bhajan`) share harmonic phrasing and traditional percussion with `Sufi & Qawwali`.
 
 ---
 
 ## Limitations
 
-- GTZAN is small (1 000 clips, 30 s each) and dated (2002). Generalisation to modern streaming music is uncertain.
-- Feature extraction parameters are fixed; different windows would change values.
+- Combining vintage 2002 GTZAN recordings with modern FMA, Jamendo, YouTube, and regional recordings introduces subtle codec/mastering differences despite RMS normalization.
+- Feature extraction relies on fixed 30-second summary statistics; sequential spectrogram CNNs could better capture temporal structure.
 - The song-similarity recommender uses cosine similarity on standardised features — musical similarity in the human sense is not guaranteed.
 
 ---
