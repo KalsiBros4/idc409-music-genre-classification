@@ -48,7 +48,7 @@ cells.append(md("""\
 
 Can we automatically assign a music genre label to a song using only its **numerical audio features** — without ever listening to it?
 
-We start from the **GTZAN** schema (60 raw columns: 57 numerical audio features, `length`, `filename`, and `label`) and unify multi-cultural audio sources with uniform **RMS loudness normalization** (`target_rms = 0.12`) into **16 true musical genres** (`1 716` tracks when `combined_16_musical_genres.csv` is present, classifying by musical style across languages rather than by language alone). The technical sample-count `length` and non-predictive identifier `filename` are excluded from model inputs, leaving 57 predictive audio features. We:
+We start from the **GTZAN** schema (60 raw columns: 57 numerical audio features, `length`, `filename`, and `label`) and unify multi-cultural audio sources with uniform **RMS loudness normalization** (`target_rms = 0.12`) into **16 true musical genres** (`1 979` tracks when `combined_16_musical_genres.csv` is present, classifying by musical style across languages rather than by language alone). The technical sample-count `length` and non-predictive identifier `filename` are excluded from model inputs, leaving 57 predictive audio features. We:
 1. Load and clean the feature table using **NumPy** and **pandas**.
 2. Explore the data visually (**EDA**).
 3. Store and query records using **SQLite**.
@@ -217,7 +217,7 @@ The raw CSV contains 60 columns: 57 numerical audio features, `length`, `filenam
 2. **`filename`** is excluded from model inputs: it is a string identifier (e.g. `blues.00000.wav`) preserved as a primary key for database indexing and similarity queries, but excluded from numeric feature matrices to prevent identifier leakage.
 3. **`label`** is retained as the supervised target variable.
 4. **57 predictive features**: dropping `length`, `filename`, and `label` leaves exactly 57 predictive numerical audio features.
-5. Missing rows or corrupt clips (such as `jazz.00054.wav` in raw GTZAN) are excluded before modeling; the unified RMS-normalized 16-genre corpus contains `1,716` complete tracks across 16 musical styles.\
+5. Missing rows or corrupt clips (such as `jazz.00054.wav` in raw GTZAN) are excluded before modeling; the unified RMS-normalized 16-genre corpus contains `1,979` complete tracks across 16 musical styles.\
 """))
 cells.append(code("""\
 df = df_raw.drop(columns=["length"]).copy()
@@ -254,7 +254,7 @@ cells.append(md("""\
 ### 3.1 Genre class balance
 
 **What we're showing**: count of tracks per musical genre.  
-**What we see**: all 16 genres span between 68 and 145 tracks (`pop`, `hip_hop_rap`, `electronic_edm`, `trap`, `soul_rnb`, `folk_traditional`, `indian_classical`, `sufi_qawwali`, `religious`, `reggae_caribbean`, `metal`, `rock`, `blues`, `classical`, `country`, `jazz`).  
+**What we see**: all 16 genres span `35` verified Sufi tracks and `75` to `178` across remaining genres (`pop`, `hip_hop_rap`, `electronic_edm`, `trap`, `soul_rnb`, `folk_traditional`, `indian_classical`, `sufi_qawwali`, `religious`, `reggae_caribbean`, `metal`, `rock`, `blues`, `classical`, `country`, `jazz`).  
 **Conclusion**: stratified splitting and macro-F1 ensure every genre contributes fairly to evaluation.\
 """))
 cells.append(code("""\
@@ -378,7 +378,7 @@ cells.append(md("""\
 
 | Observation | Implication |
 |---|---|
-| Moderately balanced 16-genre corpus (`68` to `145` tracks per genre) | Stratified splits and **macro F1** ensure every genre contributes equally to evaluation |
+| Moderately balanced 16-genre corpus (`35` verified Sufi tracks; `75` to `178` across remaining genres) | Stratified splits and **macro F1** ensure every genre contributes equally to evaluation |
 | RMS normalization puts modern and vintage recordings on the same loudness scale | Prevents loudness mastering differences from masking true timbral and harmonic cues |
 | Classical and Indian Classical sit lower in `mfcc1_mean` and broadband brightness | Acoustic orchestral and raga clips separate cleanly from distorted genres |
 | Metal exhibits high spectral centroid and zero-crossing rate | Spectral brightness and noisiness strongly distinguish Metal |

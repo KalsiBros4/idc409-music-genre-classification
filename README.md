@@ -66,28 +66,30 @@ idc409-music-genre-classification/
 
 The dataset file is **not committed** to this repository (redistribution terms). See `data/README.md` for download instructions.
 
-### Extended Dataset — 16 True Musical Genres (RMS-Normalized Raw Audio Corpus)
+### Extended Dataset — 16 True Musical Genres (RMS-Normalized Audio + CLAP Corpus)
 
-Language-specific buckets are replaced by **16 language-agnostic musical genres** extracted uniformly with RMS loudness normalization (`target_rms = 0.12`) across curated single-label datasets (`GTZAN`, `Metal_RAW_AUDIO`, `FMA-small`, `MTG-Jamendo`, `Soul-RnB`, `Hindustani Raga`, `GACMIS`, and `Navrasa 5000`):
+Language-specific buckets are replaced by **16 language-agnostic musical genres** extracted uniformly with RMS loudness normalization (`target_rms = 0.12`) across curated audio corpora (`GTZAN`, `MTG-Jamendo`, `FMA-small`, `Navrasa 5000`, `GACMIS`, `Soul-RnB`, `Hindustani Raga`, and `MARBLE`), alongside `512`-dim `laion/clap-htsat-unfused` semantic audio embeddings in the web classifier:
 
 | Musical Genre | Sources & Track Counts |
 |---|---|
-| `pop` (120) | GTZAN `pop` (70) + `Navrasa` Punjabi Pop (35) + `GACMIS` Bollywood Romantic (15) |
-| `hip_hop_rap` (125) | GTZAN `hiphop` (50) + MTG-Jamendo `hiphop`/`rap` (30) + `Navrasa` Desi Hip-Hop (25) + `GACMIS` Bollywood Rap (20) |
-| `electronic_edm` (120) | `Navrasa` Techno (65) + MTG-Jamendo Electronic/EDM (35) + GTZAN `disco` (20) |
-| `trap` (90) | `Navrasa` Phonk / Trap (90) |
-| `soul_rnb` (88) | Hugging Face `ylacombe/music_genres_Soul-RnB` (88) |
-| `rock` (120) | GTZAN `rock` (70) + FMA-small `Rock` (50) |
-| `metal` (145) | GTZAN `metal` (70) + Hugging Face `GaspardNW/Metal_RAW_AUDIO` (75) |
-| `folk_traditional` (110) | FMA-small `Folk` (50) + MTG-Jamendo `folk` (60) |
-| `classical` (125) | GTZAN `classical` (50) + MTG-Jamendo `classical` (75) |
-| `indian_classical` (125) | Hugging Face `neerajaabhyankar/hindustani-raag-small` (95) + `GACMIS` Ghazal (30) |
-| `sufi_qawwali` (84) | `GACMIS` Sufi (84) |
-| `religious` (68) | `GACMIS` Bhajan (68) |
-| `reggae_caribbean` (99) | GTZAN `reggae` (99) |
-| `blues` (99), `country` (99), `jazz` (99) | GTZAN raw audio (99 each; `jazz.00054.wav` skipped) |
-| **Combined total** | **1 716 rows × 60 columns (16 musical genres)** |
-| **Combined results** | SVM (RBF): CV Macro-F1 = 0.6826, Test Accuracy = 0.6715, Test Macro-F1 = 0.6581 |
+| `pop` (140) | GTZAN `pop` (75) + `Navrasa` Punjabi Pop (35) + `GACMIS` Bollywood Pop (30) |
+| `hip_hop_rap` (135) | GTZAN `hiphop` (55) + `Navrasa` Desi Hip-Hop (30) + `GACMIS` Bollywood Rap (25) + MTG-Jamendo (25) |
+| `electronic_edm` (135) | `Navrasa` Techno (65) + FMA-small `Electronic` (35) + MTG-Jamendo (35) |
+| `trap` (92) | `Navrasa` Phonk / Trap (90) + MTG-Jamendo `trap` (2) |
+| `soul_rnb` (118) | Hugging Face `ylacombe/music_genres_Soul-RnB` (88) + MTG-Jamendo `soul`/`rnb` (30) |
+| `rock` (130) | GTZAN `rock` (80) + FMA-small `Rock` (50) |
+| `metal` (153) | GTZAN `metal` (99) + MTG-Jamendo `metal` (54) |
+| `folk_traditional` (130) | FMA-small `Folk` (40) + MTG-Jamendo `folk` (30) + `GACMIS` Garhwali (30) & Bhojpuri (30) |
+| `classical` (135) | GTZAN `classical` (60) + MTG-Jamendo `classical` (75) |
+| `indian_classical` (130) | Hugging Face `neerajaabhyankar/hindustani-raag-small` (95) + `GACMIS` Ghazal (35) |
+| `jazz` (178) | GTZAN `jazz` (99) + MTG-Jamendo `jazz` (70) + `MARBLE` Swing/Bossa/Jazz (9) |
+| `blues` (129) | GTZAN `blues` (99) + MTG-Jamendo `blues` (30) |
+| `country` (130) | GTZAN `country` (99) + MTG-Jamendo `country` (31) |
+| `reggae_caribbean` (134) | GTZAN `reggae` (99) + MTG-Jamendo `reggae` (35) |
+| `sufi_qawwali` (35) | `GACMIS` verified Sufi & Qawwali tracks only (35) |
+| `religious` (75) | `GACMIS` Bhajan (68) + MTG-Jamendo `gospel`/`christian` (5) + `MARBLE` Choir (2) |
+| **Combined total** | **1 979 rows × 60 columns (16 musical genres)** |
+| **Tabular vs. CLAP Hybrid** | Tabular SVM (RBF): CV Macro-F1 = `0.6016`, Test Acc = `0.5884`; **CLAP Hybrid (`Audio+Text`)**: CV Macro-F1 = **`0.7212`**, Test Acc = **`0.7096`** (Supervised CLAP 5-fold CV = **`81.35%`**) |
 
 ---
 
@@ -169,6 +171,7 @@ The helper functions are in `src/database_utils.py`. The database file is exclud
 3. **KNN (k=7)** — distance-weighted k-nearest neighbors with `StandardScaler`
 4. **SVM (RBF kernel)** — margin-based, `C=10`, scaled features
 5. **Random Forest** — 200 trees, no scaling required
+6. **CLAP Hybrid (`Audio+Text`, Web App)** — Soft-voting ensemble (`SVM + LR + MLP`) on `512`-dim `laion/clap-htsat-unfused` audio embeddings blended `50/50` with semantic CLAP genre prompts
 
 ### Evaluation metrics
 - Test accuracy
@@ -177,31 +180,29 @@ The helper functions are in `src/database_utils.py`. The database file is exclud
 - Per-class precision, recall, F1 (classification report)
 - Confusion matrix (labelled plot)
 
-### Results — Unified 16-Genre Corpus (verified, executed)
+### Results — Unified 16-Genre Corpus (1 979 Tracks, 80/20 Stratified Split)
 
-The notebook was executed end-to-end on the unified RMS-normalized 16-genre dataset (`1,716` tracks across 16 musical genres, 80/20 stratified split).
+| Model | Feature Set | CV Macro-F1 | Test Accuracy | Test Macro-F1 |
+|---|---|---|---|---|
+| Baseline (Majority) | — | — | `0.0909` | `0.0104` |
+| KNN (k=7) | 57 GTZAN | `0.5413` | `0.5202` | `0.4948` |
+| Logistic Regression | 57 GTZAN | `0.5306` | `0.5505` | `0.5351` |
+| Random Forest | 57 GTZAN | `0.5562` | `0.5556` | `0.5071` |
+| SVM (RBF) | 57 GTZAN | `0.6016` | `0.5884` | `0.5520` |
+| **CLAP Hybrid (`Audio+Text`)** | **512-d CLAP** | **`0.7212`** | **`0.7096`** | **`0.6785`** |
 
-| Model | CV Macro-F1 | Test Accuracy | Test Macro-F1 |
+*(Supervised CLAP alone reached **`81.35%`** 5-fold CV accuracy / **`79.04%`** held-out test accuracy; blending `50%` zero-shot CLAP genre prompts maximizes real-world generalization across vocal jazz, soul/R&B, folk, and metal.)*
+
+**Feature reduction (SelectKBest k=15 vs full 57 tabular features on `1 979` tracks):**
+
+| Model | Full Test Macro-F1 | Reduced (`k=15`) Macro-F1 | Change |
 |---|---|---|---|
-| Baseline (Majority) | 0.0097 | 0.0843 | 0.0097 |
-| Logistic Regression | 0.5957 | 0.6512 | 0.6391 |
-| KNN (k=7) | 0.6100 | 0.6163 | 0.5942 |
-| Random Forest | 0.6414 | 0.6395 | 0.6261 |
-| **SVM (RBF)** | **0.6826** | **0.6715** | **0.6581** |
+| Logistic Regression | `0.5351` | `0.4229` | `-0.1122` |
+| SVM | `0.5520` | `0.4553` | `-0.0967` |
+| Random Forest | `0.5071` | `0.4523` | `-0.0548` |
+| KNN (k=7) | `0.4948` | `0.4202` | `-0.0746` |
 
-**Feature reduction (SelectKBest k=15 vs full 57 features):**
-
-| Model | Full Macro-F1 | Reduced Macro-F1 | Change |
-|---|---|---|---|
-| Logistic Regression | 0.6391 | 0.4825 | -0.1566 |
-| SVM | 0.6581 | 0.5354 | -0.1227 |
-| Random Forest | 0.6261 | 0.5434 | -0.0827 |
-| KNN (k=7) | 0.5942 | 0.5029 | -0.0913 |
-
-> Across all four classifiers, reducing features **decreased** performance — the full 57-feature set carries useful signal that SelectKBest with 15 features discards.
-
-**Top 15 features selected (ANOVA F-score):**
-`chroma_stft_mean`, `spectral_bandwidth_mean`, `mfcc2_mean`, `perceptr_var`, `rolloff_mean`, `spectral_centroid_mean`, `spectral_centroid_var`, `mfcc8_mean`, `zero_crossing_rate_mean`, `rolloff_var`, `mfcc1_mean`, `mfcc6_mean`, `mfcc4_mean`, `harmony_var`, `mfcc12_mean`
+> Across all four tabular classifiers, reducing features **decreased** performance — the full 57-feature set carries useful signal that SelectKBest with 15 features discards.
 
 ---
 

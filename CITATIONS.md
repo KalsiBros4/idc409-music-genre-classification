@@ -57,7 +57,7 @@ This file records all datasets, documentation, papers, and third-party code cons
 |---|---|
 | **Title** | Metal Raw Audio (`GaspardNW/Metal_RAW_AUDIO`) |
 | **URL** | https://huggingface.co/datasets/GaspardNW/Metal_RAW_AUDIO |
-| **Usage in project** | Provides modern heavy metal `.wav` tracks to complement GTZAN `metal` and eliminate loudness-mastering bias. |
+| **Usage in project** | Evaluated during Metal robustness testing (later replaced in the final `1,979`-track corpus by full-mix GTZAN & MTG-Jamendo Metal tracks to avoid isolated scream-clip bias). |
 
 ### Free Music Archive Small (`lewtun/music_genres_small`)
 
@@ -65,7 +65,7 @@ This file records all datasets, documentation, papers, and third-party code cons
 |---|---|
 | **Title** | FMA-Small Music Genres (`lewtun/music_genres_small`) |
 | **URL** | https://huggingface.co/datasets/lewtun/music_genres_small |
-| **Usage in project** | Provides Creative Commons `Rock` and `Folk` tracks for the 16-genre RMS-normalized corpus. |
+| **Usage in project** | Provides Creative Commons `Rock`, `Folk`, and `Electronic` tracks for the 16-genre RMS-normalized corpus. |
 
 ### MTG-Jamendo Dataset (`rkstgr/mtg-jamendo`, `vtsouval/mtg_jamendo_autotagging`)
 
@@ -74,7 +74,15 @@ This file records all datasets, documentation, papers, and third-party code cons
 | **Title** | MTG-Jamendo Automatic Music Tagging Corpus |
 | **Paper** | D. Bogdanov et al., "The MTG-Jamendo Dataset for Automatic Music Tagging," ICML 2019 |
 | **URL** | https://huggingface.co/datasets/rkstgr/mtg-jamendo |
-| **Usage in project** | Provides `classical`, `folk`, `electronic`/`edm`, and `hiphop`/`rap` tracks. |
+| **Usage in project** | Provides multi-genre Creative Commons tracks across `metal`, `jazz`, `blues`, `country`, `classical`, `folk`, `electronic`/`edm`, `reggae`, `soul`/`rnb`, `hiphop`, `gospel`/`christian`, and `trap`. |
+
+### MARBLE MTG-Genre (`DynamicSuperb/MARBLEGenreClassification_MTG-Genre-Fold1`) & LAION CLAP
+
+| Field | Detail |
+|---|---|
+| **Title** | DynamicSuperb MARBLE MTG-Genre Fold1 & LAION CLAP (`laion/clap-htsat-unfused`) |
+| **URL** | https://huggingface.co/datasets/DynamicSuperb/MARBLEGenreClassification_MTG-Genre-Fold1 · https://huggingface.co/laion/clap-htsat-unfused |
+| **Usage in project** | MARBLE provides Jazz/Swing/Bossa/Choir tracks (`11` clips); `laion/clap-htsat-unfused` provides `512`-dim audio-text semantic embeddings for the `CLAP Hybrid` classifier. |
 
 ---
 

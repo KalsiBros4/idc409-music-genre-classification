@@ -39,6 +39,7 @@ from src.audio_features import (
     find_ffmpeg_executable,
     load_audio_clip,
 )
+from src.clap_features import extract_clap_embedding
 from src.genre_explainer import analyze_clip_with_bundle
 from train_model import (
     DEFAULT_BUNDLE_PATH,
@@ -136,7 +137,11 @@ def api_analyze():
 
     try:
         extracted = extract_features_and_visuals(saved_path)
-        analysis = analyze_clip_with_bundle(extracted["features"], bundle)
+        clap_emb = None
+        if bundle.get("clap_enabled"):
+            y_48k, _, _ = load_audio_clip(saved_path, sr=48000, max_duration=60.0)
+            clap_emb = extract_clap_embedding(y_48k, sr=48000, n_crops=4)
+        analysis = analyze_clip_with_bundle(extracted["features"], bundle, clap_embedding=clap_emb)
 
         # Ensure browser playback works even for .au files (convert preview to .wav)
         playable_path = saved_path

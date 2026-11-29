@@ -55,19 +55,25 @@ def compute_genre_profiles(
     return profiles
 
 
-def _sorted_probs(model: Any, classes: List[str], X_clip: np.ndarray) -> List[Dict[str, Any]]:
-    probs = model.predict_proba(X_clip)[0]
-    model_classes = list(getattr(model, "classes_", classes))
+def _sorted_prob_pairs(classes: List[str], probs: np.ndarray) -> List[Dict[str, Any]]:
     pairs = sorted(
-        ((str(cls), float(prob)) for cls, prob in zip(model_classes, probs)),
+        ((str(cls), float(prob)) for cls, prob in zip(classes, probs)),
         key=lambda item: item[1],
         reverse=True,
     )
     return [{"genre": cls, "probability": round(prob * 100.0, 2)} for cls, prob in pairs]
 
 
+def _sorted_probs(model: Any, classes: List[str], X_clip: np.ndarray) -> List[Dict[str, Any]]:
+    probs = model.predict_proba(X_clip)[0]
+    model_classes = list(getattr(model, "classes_", classes))
+    return _sorted_prob_pairs(model_classes, probs)
+
+
 def analyze_clip_with_bundle(
-    features: Dict[str, float], bundle: Dict[str, Any]
+    features: Dict[str, float],
+    bundle: Dict[str, Any],
+    clap_embedding: np.ndarray | None = None,
 ) -> Dict[str, Any]:
     """Run prediction, model comparison, trait explanation, and closest-track lookup."""
     feature_cols: List[str] = bundle["feature_cols"]
@@ -77,11 +83,50 @@ def analyze_clip_with_bundle(
     extra_models: Dict[str, Any] = bundle.get("extra_models", {})
 
     X_clip = np.array([[float(features[c]) for c in feature_cols]], dtype=float)
-    ranked = _sorted_probs(primary_model, classes, X_clip)
+    use_clap = bool(bundle.get("clap_enabled")) and clap_embedding is not None
+
+    model_votes: List[Dict[str, Any]] = []
+    if use_clap:
+        c_classes: List[str] = bundle["clap_classes"]
+        c_ens = bundle["clap_ensemble"]
+        c_bank: Dict[str, np.ndarray] = bundle["clap_prompt_bank"]
+        w_sup = float(bundle.get("clap_weight_sup", 0.50))
+        temp = float(bundle.get("clap_temp", 25.0))
+        emb_2d = np.asarray(clap_embedding, dtype=np.float32).reshape(1, -1)
+
+        p_sup = c_ens.predict_proba(emb_2d)[0]
+        zs_logits = np.array([float(np.max(emb_2d @ c_bank[c].T)) for c in c_classes]) * temp
+        zs_exp = np.exp(zs_logits - np.max(zs_logits))
+        p_zs = zs_exp / np.sum(zs_exp)
+
+        p_hyb = w_sup * p_sup + (1.0 - w_sup) * p_zs
+        ranked = _sorted_prob_pairs(c_classes, p_hyb)
+        sup_top = _sorted_prob_pairs(c_classes, p_sup)[0]
+        zs_top = _sorted_prob_pairs(c_classes, p_zs)[0]
+        model_votes.append({
+            "model": primary_name,
+            "genre": ranked[0]["genre"],
+            "confidence_pct": ranked[0]["probability"],
+            "is_primary": True,
+        })
+        model_votes.append({
+            "model": "CLAP Supervised (SVM+LR+MLP)",
+            "genre": sup_top["genre"],
+            "confidence_pct": sup_top["probability"],
+            "is_primary": False,
+        })
+        model_votes.append({
+            "model": "CLAP Semantic Prompt",
+            "genre": zs_top["genre"],
+            "confidence_pct": zs_top["probability"],
+            "is_primary": False,
+        })
+    else:
+        ranked = _sorted_probs(primary_model, classes, X_clip)
+
     top = ranked[0]
     runner_up = ranked[1] if len(ranked) > 1 else {"genre": top["genre"], "probability": 0.0}
 
-    model_votes: List[Dict[str, Any]] = []
     for m_name, model in extra_models.items():
         try:
             m_ranked = _sorted_probs(model, classes, X_clip)
@@ -89,7 +134,7 @@ def analyze_clip_with_bundle(
                 "model": m_name,
                 "genre": m_ranked[0]["genre"],
                 "confidence_pct": m_ranked[0]["probability"],
-                "is_primary": m_name == primary_name,
+                "is_primary": (not use_clap) and (m_name == primary_name),
             })
         except Exception:
             continue
@@ -190,7 +235,14 @@ def analyze_clip_with_bundle(
     db_meta = bundle["db_metadata"]
 
     clip_scaled = scaler.transform(X_clip)
-    sims = cosine_similarity(clip_scaled, db_matrix)[0]
+    tab_sims = cosine_similarity(clip_scaled, db_matrix)[0]
+    if use_clap and bundle.get("clap_embeddings_matrix") is not None:
+        c_mat = np.asarray(bundle["clap_embeddings_matrix"], dtype=np.float32)
+        c_vec = np.asarray(clap_embedding, dtype=np.float32).reshape(-1)
+        clap_sims = c_mat @ c_vec
+        sims = 0.70 * clap_sims + 0.30 * tab_sims
+    else:
+        sims = tab_sims
     top_indices = np.argsort(sims)[::-1][:5]
     closest_clips = []
     for idx in top_indices:

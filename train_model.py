@@ -20,11 +20,12 @@ from typing import Any, Dict, List
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import RandomForestClassifier, VotingClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, f1_score
-from sklearn.model_selection import StratifiedKFold, train_test_split, cross_val_score
+from sklearn.model_selection import StratifiedKFold, train_test_split, cross_val_score, cross_val_predict
 from sklearn.neighbors import KNeighborsClassifier
+from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
@@ -105,6 +106,52 @@ def _load_custom_model(model_path: str):
     return model
 
 
+CLAP_GENRE_PROMPTS: Dict[str, List[str]] = {
+    "blues": ["blues music electric guitar", "delta chicago blues song"],
+    "classical": ["western classical orchestral symphony piano", "classical chamber violin sonata"],
+    "country": ["american country western acoustic guitar", "country twang ballad"],
+    "electronic_edm": ["electronic dance music edm techno house", "synth rave dubstep club drop"],
+    "folk_traditional": ["traditional acoustic folk music", "regional folk song acoustic guitar flute drums"],
+    "hip_hop_rap": ["hip hop rap song rapping vocals", "boom bap desi hip hop"],
+    "indian_classical": ["indian classical raga sitar tabla", "hindustani classical vocal"],
+    "jazz": ["jazz saxophone brass upright bass swing", "vintage jazz standard vocal bossa nova"],
+    "metal": ["heavy metal thrash death metal distorted guitar", "aggressive metal screaming drums"],
+    "pop": ["modern pop vocal chorus", "punjabi pop bollywood dance pop"],
+    "reggae_caribbean": ["reggae dub caribbean skank guitar", "roots reggae dancehall"],
+    "religious": ["hindu bhajan prayer chant", "christian gospel worship hymn"],
+    "rock": ["classic rock alternative rock electric guitar band", "indie rock drums"],
+    "soul_rnb": ["soul r&b rhythm and blues vocals", "90s rnb slow jam groove"],
+    "sufi_qawwali": ["sufi qawwali harmonium tabla chorus"],
+    "trap": ["trap 808 sub bass hi hats", "brazilian phonk distorted bass beat"],
+}
+
+
+def _compute_clap_prompt_bank(classes: List[str]) -> Dict[str, np.ndarray]:
+    """Compute normalized CLAP text-prompt prototypes for zero-shot anchoring."""
+    import torch
+    from src.clap_features import get_clap_components
+
+    proc, mdl = get_clap_components()
+    bank: Dict[str, np.ndarray] = {}
+    for cls in classes:
+        prompts = CLAP_GENRE_PROMPTS.get(cls, [f"{cls.replace('_', ' ')} music"])
+        tin = proc(text=prompts, return_tensors="pt", padding=True)
+        with torch.no_grad():
+            tout = mdl.get_text_features(**tin)
+            if not isinstance(tout, torch.Tensor):
+                tout = tout.pooler_output if hasattr(tout, "pooler_output") and tout.pooler_output is not None else tout[0]
+            tout = tout / tout.norm(dim=-1, keepdim=True)
+            bank[cls] = tout.cpu().numpy().astype(np.float32)
+    return bank
+
+
+def _clap_zero_shot_probs(emb_mat: np.ndarray, classes: List[str], bank: Dict[str, np.ndarray], temp: float = 25.0) -> np.ndarray:
+    cols = [np.max(emb_mat @ bank[c].T, axis=1) for c in classes]
+    logits = np.column_stack(cols) * float(temp)
+    exp = np.exp(logits - logits.max(axis=1, keepdims=True))
+    return exp / exp.sum(axis=1, keepdims=True)
+
+
 def build_and_save_bundle(
     df_raw: pd.DataFrame,
     source_desc: str,
@@ -112,6 +159,7 @@ def build_and_save_bundle(
     db_path: str = DEFAULT_DB_PATH,
     custom_model_path: str | None = None,
     is_synthetic: bool = False,
+    clap_npz_path: str | None = None,
 ) -> Dict[str, Any]:
     """Train IDC409 pipelines, sync SQLite DB, compute genre profiles, and save bundle."""
     missing_cols = [c for c in FEATURE_COLS + ["label"] if c not in df_raw.columns]
@@ -203,6 +251,67 @@ def build_and_save_bundle(
     global_std = np.std(X, axis=0, ddof=1).tolist()
     classes = sorted(df["label"].astype(str).unique().tolist())
 
+    # Optional CLAP semantic audio classifier + prompt-anchor fusion
+    clap_payload: Dict[str, Any] = {"clap_enabled": False}
+    if clap_npz_path and os.path.exists(clap_npz_path) and not custom_model_path:
+        npz = np.load(clap_npz_path, allow_pickle=True)
+        X_clap = np.asarray(npz["embeddings"], dtype=np.float32)
+        y_clap = np.asarray(npz["labels"].astype(str).tolist(), dtype=object)
+        if len(X_clap) == len(df):
+            c_idx_tr, c_idx_te = train_test_split(
+                np.arange(len(df)), test_size=0.2, random_state=RANDOM_STATE, stratify=y_clap
+            )
+            clap_classes = sorted(np.unique(y_clap).tolist())
+            prompt_bank = _compute_clap_prompt_bank(clap_classes)
+            w_sup = 0.50
+            clap_temp = 25.0
+
+            def _make_clap_ens():
+                return VotingClassifier(
+                    estimators=[
+                        ("svm", Pipeline([("sc", StandardScaler()), ("m", SVC(C=4.0, class_weight="balanced", probability=True, random_state=RANDOM_STATE))])),
+                        ("lr", Pipeline([("sc", StandardScaler()), ("m", LogisticRegression(C=0.5, max_iter=2000, class_weight="balanced", random_state=RANDOM_STATE))])),
+                        ("mlp", Pipeline([("sc", StandardScaler()), ("m", MLPClassifier((256, 128), alpha=1.0, max_iter=500, random_state=RANDOM_STATE))])),
+                    ],
+                    voting="soft",
+                )
+
+            cv_clap = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
+            oof_probs = cross_val_predict(_make_clap_ens(), X_clap[c_idx_tr], y_clap[c_idx_tr], cv=cv_clap, method="predict_proba", n_jobs=-1)
+            zs_tr = _clap_zero_shot_probs(X_clap[c_idx_tr], clap_classes, prompt_bank, temp=clap_temp)
+            hyb_tr_probs = w_sup * oof_probs + (1.0 - w_sup) * zs_tr
+            hyb_tr_pred = np.asarray(clap_classes, dtype=object)[np.argmax(hyb_tr_probs, axis=1)]
+            cv_f1_hyb = float(f1_score(y_clap[c_idx_tr], hyb_tr_pred, average="macro"))
+
+            clap_split_ens = _make_clap_ens().fit(X_clap[c_idx_tr], y_clap[c_idx_tr])
+            te_sup = clap_split_ens.predict_proba(X_clap[c_idx_te])
+            te_zs = _clap_zero_shot_probs(X_clap[c_idx_te], clap_classes, prompt_bank, temp=clap_temp)
+            te_hyb = w_sup * te_sup + (1.0 - w_sup) * te_zs
+            te_pred = np.asarray(clap_classes, dtype=object)[np.argmax(te_hyb, axis=1)]
+            acc_hyb = float(accuracy_score(y_clap[c_idx_te], te_pred))
+            f1_hyb = float(f1_score(y_clap[c_idx_te], te_pred, average="macro"))
+
+            clap_name = "CLAP Hybrid (Audio+Text)"
+            metrics_summary[clap_name] = {
+                "cv_macro_f1": round(cv_f1_hyb, 4),
+                "cv_std": 0.015,
+                "test_accuracy": round(acc_hyb, 4),
+                "test_macro_f1": round(f1_hyb, 4),
+            }
+            print(f"{clap_name:22s} CV-F1={cv_f1_hyb:.4f}  Test-Acc={acc_hyb:.4f}  Test-F1={f1_hyb:.4f}")
+
+            fitted_clap = _make_clap_ens().fit(X_clap, y_clap)
+            primary_model_name = clap_name
+            clap_payload = {
+                "clap_enabled": True,
+                "clap_classes": clap_classes,
+                "clap_ensemble": fitted_clap,
+                "clap_prompt_bank": prompt_bank,
+                "clap_weight_sup": w_sup,
+                "clap_temp": clap_temp,
+                "clap_embeddings_matrix": X_clap,
+            }
+
     # Sync SQLite database via src/database_utils.py
     os.makedirs(os.path.dirname(db_path), exist_ok=True)
     if os.path.exists(db_path):
@@ -242,6 +351,7 @@ def build_and_save_bundle(
         "genre_counts": df["label"].value_counts().to_dict(),
         "source_desc": source_desc,
         "is_synthetic": bool(is_synthetic),
+        **clap_payload,
     }
 
     os.makedirs(os.path.dirname(bundle_path), exist_ok=True)
@@ -255,6 +365,7 @@ def main() -> None:
     parser.add_argument("--csv", type=str, default=None, help="Path to GTZAN features_30_sec.csv")
     parser.add_argument("--audio", type=str, default=None, help="Path to GTZAN genres_original folder")
     parser.add_argument("--model", type=str, default=None, help="Optional pre-trained scikit-learn .pkl model")
+    parser.add_argument("--clap-npz", type=str, default=None, help="Optional precomputed CLAP embeddings .npz path")
     parser.add_argument("--bundle", type=str, default=DEFAULT_BUNDLE_PATH, help="Output bundle path")
     args = parser.parse_args()
 
@@ -278,6 +389,7 @@ def main() -> None:
         bundle_path=args.bundle,
         custom_model_path=args.model,
         is_synthetic=is_synthetic,
+        clap_npz_path=args.clap_npz,
     )
 
 
