@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IDC 409 — Music Genre Detector</title>
+  <style>
+    :root {
+      --bg: #051418;
+      --bg-glow: #0b272d;
+      --card: #0a2329;
+      --content: #071a1f;
+      --inset: #051418;
+      --border: #155e63;
+      --text: #ecfeff;
+      --muted: #8ee3df;
+      --primary: #f43f5e;
+      --accent: #2dd4bf;
+      --warn: #fb7185;
+      --danger: #ef4444;
+      --genre-color: #f43f5e;
+      --radius: 18px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(circle at 86% 8%, rgba(244, 63, 94, 0.16), transparent 38%),
+        radial-gradient(circle at 12% 18%, rgba(45, 212, 191, 0.16), transparent 36%),
+        radial-gradient(rgba(45, 212, 191, 0.14) 1px, transparent 1px);
+      background-size: auto, auto, 22px 22px;
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 26px 20px 64px; }
+
+    @keyframes eqPulse {
+      0%, 100% { transform: scaleY(0.22); }
+      50% { transform: scaleY(1); }
+    }
+    @keyframes spinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Studio Header */
+    header {
+      border-radius: var(--radius);
+      background: linear-gradient(90deg, #0b272d 0%, #0d2e35 58%, #1d1420 100%);
+      border: 1px solid rgba(45, 212, 191, 0.35);
+      padding: 16px 20px;
+      margin-bottom: 22px;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+    }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .vinyl {
+      width: 48px; height: 48px; border-radius: 50%;
+      border: 2px solid var(--primary);
+      background: radial-gradient(circle, #103840 0%, #06181c 70%);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 20px rgba(244, 63, 94, 0.35);
+      animation: spinSlow 7s linear infinite;
+    }
+    .vinyl.paused { animation-play-state: paused; }
+    .vinyl-dot {
+      width: 15px; height: 15px; border-radius: 50%;
+      background: var(--accent); border: 2px solid #06181c;
+    }
+    .brand-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .brand h1 {
+      margin: 0; font-size: 1.55rem; font-weight: 900; letter-spacing: -0.02em;
+      background: linear-gradient(90deg, #ffffff 0%, #99f6e4 55%, #fda4af 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .tag-pill {
+      font-size: 0.74rem; padding: 3px 10px; border-radius: 999px; font-weight: 600;
+      background: rgba(244, 63, 94, 0.16); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.4);
+    }
+    .brand p { margin: 2px 0 0; font-size: 0.83rem; color: var(--muted); }
+
+    .header-pills { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
+    .status-btn {
+      display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+      background: #06181c; color: var(--text); border: 1px solid rgba(45, 212, 191, 0.45);
+      border-radius: 999px; padding: 7px 14px; font-size: 0.8rem; font-weight: 600;
+      transition: border-color 0.2s, transform 0.15s;
+    }
+    .status-btn:hover { border-color: var(--primary); transform: translateY(-1px); }
+    .model-pill {
+      font-size: 0.78rem; padding: 7px 13px; border-radius: 999px; font-weight: 700;
+      background: #06181c; color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.45);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+    .dot.ok { background: var(--accent); }
+    .dot.err { background: var(--danger); }
+
+    /* Cards & Outlined Boxes */
+    .card {
+      background: var(--card); border: 1px solid rgba(45, 212, 191, 0.3); border-radius: var(--radius);
+      padding: 24px; margin-bottom: 22px; box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+      animation: fadeSlide 0.25s ease-out;
+    }
+    .hidden { display: none !important; }
+
+    .hero-grid {
+      display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(260px, 1fr); gap: 18px; align-items: stretch;
+    }
+    @media (max-width: 820px) {
+      .hero-grid { grid-template-columns: 1fr; }
+    }
+
+    /* Dropzone */
+    .dropzone {
+      height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center;
+      border: 2px dashed rgba(45, 212, 191, 0.55); border-radius: 14px;
+      background: linear-gradient(135deg, #0f343d 0%, #082026 55%, #1d1019 100%);
+      padding: 30px 22px; text-align: center; cursor: pointer;
+      transition: border-color 0.2s, transform 0.15s;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--primary);
+    }
+    .eq {
+      display: flex; align-items: flex-end; justify-content: center; gap: 6px;
+      height: 40px; margin-bottom: 14px;
+    }
+    .eq span {
+      width: 6px; height: 100%; border-radius: 999px; transform-origin: bottom;
+      animation: eqPulse 0.95s ease-in-out infinite;
+    }
+    .eq.paused span { animation-play-state: paused; transform: scaleY(0.32); }
+    .eq span:nth-child(odd) { background: var(--accent); }
+    .eq span:nth-child(even) { background: var(--primary); }
+    .eq span:nth-child(1) { animation-delay: 0.00s; }
+    .eq span:nth-child(2) { animation-delay: 0.12s; }
+    .eq span:nth-child(3) { animation-delay: 0.24s; }
+    .eq span:nth-child(4) { animation-delay: 0.36s; }
+    .eq span:nth-child(5) { animation-delay: 0.18s; }
+    .eq span:nth-child(6) { animation-delay: 0.42s; }
+    .eq span:nth-child(7) { animation-delay: 0.08s; }
+    .eq span:nth-child(8) { animation-delay: 0.30s; }
+    .eq span:nth-child(9) { animation-delay: 0.22s; }
+    .eq span:nth-child(10) { animation-delay: 0.48s; }
+    .eq span:nth-child(11) { animation-delay: 0.15s; }
+    .eq span:nth-child(12) { animation-delay: 0.34s; }
+
+    /* Outlined Boxes */
+    .outlined-teal {
+      border-radius: 14px; background: var(--content);
+      border: 2px solid rgba(45, 212, 191, 0.5);
+      padding: 18px; box-shadow: 0 0 24px rgba(45, 212, 191, 0.07);
+    }
+    .outlined-red {
+      border-radius: 14px; background: var(--content);
+      border: 2px solid rgba(244, 63, 94, 0.48);
+      padding: 18px; box-shadow: 0 0 24px rgba(244, 63, 94, 0.07);
+    }
+
+    .genre-chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .genre-chip {
+      font-size: 0.74rem; padding: 3px 8px; border-radius: 7px; text-transform: capitalize;
+      background: rgba(45, 212, 191, 0.13); border: 1px solid rgba(45, 212, 191, 0.35); color: #ccfbf1;
+    }
+    .genre-chip.indian {
+      background: rgba(244, 63, 94, 0.15); border-color: rgba(244, 63, 94, 0.38); color: #fecdd3;
+    }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      background: linear-gradient(135deg, #f43f5e, #dc2626); color: #fff;
+      border: none; border-radius: 11px; padding: 10px 18px;
+      font-size: 0.88rem; font-weight: 700; cursor: pointer;
+      box-shadow: 0 6px 20px rgba(244, 63, 94, 0.3);
+      transition: opacity 0.2s, transform 0.15s;
+    }
+    .btn:hover { opacity: 0.93; transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+    .btn.secondary {
+      background: rgba(45, 212, 191, 0.16); color: #ccfbf1;
+      border: 1px solid rgba(45, 212, 191, 0.45); box-shadow: none;
+    }
+
+    .banner {
+      padding: 11px 14px; border-radius: 12px; font-size: 0.84rem; margin-top: 12px;
+      background: rgba(244, 63, 94, 0.12); border: 1px solid rgba(244, 63, 94, 0.35); color: #fecdd3;
+    }
+    .banner.error {
+      background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.45); color: #fecaca;
+    }
+    .banner.ok {
+      background: rgba(45, 212, 191, 0.12); border-color: rgba(45, 212, 191, 0.38); color: #ccfbf1;
+    }
+
+    /* Result Stage */
+    .result-hero {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px;
+    }
+    .track-meta { font-size: 0.82rem; color: var(--muted); }
+    .track-meta strong { color: #fff; }
+    .genre-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; margin: 6px 0; }
+    .genre-title {
+      margin: 0; font-size: 2.5rem; font-weight: 900; letter-spacing: -0.03em; text-transform: capitalize;
+      background: linear-gradient(90deg, #fb7185 0%, #5eead4 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .runner-pill {
+      font-size: 0.8rem; padding: 4px 12px; border-radius: 999px; font-weight: 600;
+      background: rgba(45, 212, 191, 0.14); border: 1px solid rgba(45, 212, 191, 0.4); color: #ccfbf1;
+      text-transform: capitalize;
+    }
+    .verdict-sub { margin: 0; font-size: 0.9rem; color: var(--muted); max-width: 600px; }
+
+    /* Circular Confidence Gauge */
+    .gauge { position: relative; width: 96px; height: 96px; flex-shrink: 0; }
+    .gauge svg { width: 96px; height: 96px; transform: rotate(-90deg); }
+    .gauge-center {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+    }
+    .gauge-val { font-size: 1.18rem; font-weight: 800; color: #fff; }
+    .gauge-lbl { font-size: 0.72rem; color: var(--muted); }
+
+    /* Interactive Player Bar */
+    .player-bar {
+      display: flex; align-items: center; gap: 14px; margin-top: 20px;
+      padding: 14px 16px; border-radius: 14px; background: var(--content);
+      border: 1px solid rgba(45, 212, 191, 0.45);
+    }
+    .play-btn {
+      width: 44px; height: 44px; border-radius: 50%; border: none; flex-shrink: 0;
+      background: linear-gradient(135deg, #f43f5e, #dc2626); color: #fff;
+      font-size: 0.95rem; font-weight: 700; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 4px 14px rgba(244, 63, 94, 0.35);
+      transition: transform 0.15s;
+    }
+    .play-btn:hover { transform: scale(1.06); }
+    .wave-wrap { flex: 1; min-width: 0; }
+    #waveCanvas { width: 100%; height: 48px; display: block; cursor: pointer; }
+    .wave-meta {
+      display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--muted); margin-top: 4px;
+    }
+
+    /* Two-column breakdown */
+    .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; margin-top: 20px; }
+    .sec-label {
+      margin: 0 0 10px; font-size: 0.76rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent);
+    }
+    .bar-item { margin-bottom: 10px; }
+    .bar-head { display: flex; justify-content: space-between; font-size: 0.84rem; margin-bottom: 4px; }
+    .bar-head span:first-child { text-transform: capitalize; font-weight: 600; color: #fff; }
+    .bar-track { height: 9px; border-radius: 999px; background: var(--inset); border: 1px solid #0e3b42; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.45s ease; }
+
+    .vibe-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .vibe-box {
+      padding: 11px 13px; border-radius: 12px; background: var(--inset); border: 1px solid rgba(45, 212, 191, 0.25);
+    }
+    .vibe-box .lbl { font-size: 0.74rem; color: var(--muted); }
+    .vibe-box .val { font-size: 0.96rem; font-weight: 700; margin-top: 2px; color: #fff; }
+
+    .deep-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; margin-top: 20px; padding-top: 14px; border-top: 1px solid rgba(45, 212, 191, 0.25);
+    }
+    .deep-panel { margin-top: 16px; }
+    .mini-card {
+      padding: 16px; border-radius: 13px; background: var(--content); border: 1px solid rgba(45, 212, 191, 0.28);
+      margin-bottom: 14px;
+    }
+    .mini-card h4 { margin: 0 0 8px; font-size: 0.9rem; }
+    .mini-card ul { margin: 0; padding-left: 18px; font-size: 0.83rem; color: var(--muted); }
+    .mini-card li { margin-bottom: 4px; }
+
+    canvas.viz {
+      width: 100%; height: 110px; display: block; border-radius: 10px;
+      background: var(--inset); border: 1px solid rgba(45, 212, 191, 0.28);
+    }
+    .zoomable-canvas { cursor: zoom-in; transition: border-color 0.2s, box-shadow 0.2s; }
+    .zoomable-canvas:hover { border-color: var(--primary); box-shadow: 0 0 18px rgba(244, 63, 94, 0.22); }
+
+    .graphs-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px;
+    }
+    @media (max-width: 780px) {
+      .graphs-grid { grid-template-columns: 1fr; }
+    }
+    .graph-wide { grid-column: 1 / -1; }
+    .graph-card {
+      position: relative; cursor: zoom-in;
+      transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .graph-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--primary);
+      box-shadow: 0 10px 26px rgba(244, 63, 94, 0.16);
+    }
+    .graph-card-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px;
+    }
+    .graph-card-head h4 { margin: 0; font-size: 0.94rem; color: #fff; }
+    .zoom-pill {
+      flex-shrink: 0; font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+      background: rgba(45, 212, 191, 0.14); border: 1px solid rgba(45, 212, 191, 0.35); color: #99f6e4;
+    }
+    .graph-card:hover .zoom-pill {
+      background: rgba(244, 63, 94, 0.2); border-color: rgba(244, 63, 94, 0.55); color: #ffe4e6;
+    }
+    .graph-card img {
+      width: 100%; display: block; border-radius: 10px;
+      border: 1px solid var(--border); background: #fff;
+    }
+
+    /* Fullscreen Graph Lightbox Modal */
+    .graph-modal {
+      position: fixed; inset: 0; z-index: 9999;
+      background: rgba(2, 10, 12, 0.92); backdrop-filter: blur(8px);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 20px;
+    }
+    .graph-modal-panel {
+      position: relative; max-width: 94vw; max-height: 92vh; width: 1120px;
+      background: #07191e; border: 1px solid rgba(45, 212, 191, 0.48); border-radius: 16px;
+      padding: 16px 20px 20px; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75);
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .graph-modal-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    }
+    .graph-modal-title { margin: 0; font-size: 1.05rem; font-weight: 800; color: #fff; }
+    .graph-modal-sub { margin: 2px 0 0; font-size: 0.82rem; color: var(--muted); }
+    .graph-modal-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .modal-icon-btn {
+      background: rgba(45, 212, 191, 0.14); color: #ccfbf1;
+      border: 1px solid rgba(45, 212, 191, 0.42); border-radius: 9px;
+      padding: 7px 12px; font-size: 0.86rem; font-weight: 700; cursor: pointer;
+    }
+    .modal-icon-btn:hover { background: rgba(244, 63, 94, 0.24); border-color: var(--primary); color: #fff; }
+    .graph-modal-stage {
+      display: flex; align-items: center; justify-content: center;
+      overflow: auto; max-height: 75vh; border-radius: 12px;
+      background: #041114; border: 1px solid rgba(45, 212, 191, 0.25); padding: 10px;
+    }
+    .graph-modal-stage img {
+      max-width: 100%; max-height: 71vh; width: auto; height: auto;
+      object-fit: contain; border-radius: 8px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th, td { padding: 7px 9px; text-align: left; border-bottom: 1px solid rgba(45, 212, 191, 0.2); }
+    th { color: var(--muted); font-weight: 600; }
+
+    input[type="text"], select {
+      background: var(--inset); color: var(--text); border: 1px solid var(--border);
+      border-radius: 9px; padding: 8px 11px; font-size: 0.84rem; width: 100%;
+    }
+    .flex-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div id="vinylIcon" class="vinyl paused"><div class="vinyl-dot"></div></div>
+        <div>
+          <div class="brand-title-row">
+            <h1>IDC 409</h1>
+            <span id="genreCountBadge" class="tag-pill">Music Genre Detector</span>
+          </div>
+          <p>Drop any song, watch its audio signature come alive, and detect the genre.</p>
+        </div>
+      </div>
+
+      <div class="header-pills">
+        <button id="datasetToggleBtn" type="button" class="status-btn">
+          <span id="statusDot" class="dot"></span>
+          <span id="statusText">Checking model...</span>
+        </button>
+        <span id="primaryModelPill" class="model-pill">Model: —</span>
+      </div>
+    </header>
+
+    <div id="demoNotice"></div>
+
+    <!-- Step 1: Lively Hero Upload Stage + Active Genres Outlined Box -->
+    <section class="card">
+      <div class="hero-grid">
+        <div id="dropzone" class="dropzone">
+          <div id="eqVisual" class="eq paused">
+            <span></span><span></span><span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <div style="font-size:1.14rem; font-weight:800; color:#fff;">Drop an audio clip to identify its genre</div>
+          <div style="font-size:0.83rem; color:var(--muted); margin:6px 0 16px;">
+            Supports .wav, .mp3, .opus, .m4a, .au, .flac, .ogg, .aac — 57 GTZAN audio features
+          </div>
+          <input type="file" id="audioInput" accept=".wav,.mp3,.m4a,.au,.flac,.ogg,.aac,.opus" hidden />
+          <button id="chooseAudioBtn" type="button" class="btn">Choose Audio File</button>
+        </div>
+
+        <div class="outlined-teal">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <span style="font-size:0.78rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--accent);">Active Genres</span>
+            <span id="activeGenresCount" style="font-size:0.78rem; font-weight:700; color:#fda4af;">—</span>
+          </div>
+          <div id="activeGenresBox" class="genre-chip-wrap">
+            <span style="font-size:0.8rem; color:var(--muted);">Loading genres...</span>
+          </div>
+        </div>
+      </div>
+      <div id="analyzeLoading" class="banner ok hidden">Listening &amp; extracting 57 audio features...</div>
+      <div id="analyzeError" class="banner error hidden"></div>
+    </section>
+
+    <!-- Step 2: Result Card -->
+    <section id="resultSection" class="card hidden">
+      <div class="result-hero">
+        <div>
+          <div class="track-meta">
+            <strong id="clipFilename">—</strong> • <span id="clipDuration">—</span>
+          </div>
+          <div class="genre-row">
+            <h2 id="verdictGenre" class="genre-title">—</h2>
+            <span id="runnerUpPill" class="runner-pill">Runner-up: —</span>
+          </div>
+          <p id="verdictSummary" class="verdict-sub"></p>
+        </div>
+
+        <div class="gauge">
+          <svg viewBox="0 0 100 100">
+            <defs>
+              <linearGradient id="rtGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#f43f5e" />
+                <stop offset="100%" stop-color="#2dd4bf" />
+              </linearGradient>
+            </defs>
+            <circle cx="50" cy="50" r="40" fill="none" stroke="#113c44" stroke-width="9"></circle>
+            <circle id="confArc" cx="50" cy="50" r="40" fill="none" stroke="url(#rtGrad)" stroke-width="9" stroke-linecap="round" stroke-dasharray="251.2" stroke-dashoffset="251.2"></circle>
+          </svg>
+          <div class="gauge-center">
+            <span id="verdictConf" class="gauge-val">—</span>
+            <span class="gauge-lbl">match</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="verdictWarnings"></div>
+
+      <!-- Interactive Play Bar + Real Waveform -->
+      <div class="player-bar">
+        <button id="playBtn" type="button" class="play-btn" title="Play / Pause">▶</button>
+        <div class="wave-wrap">
+          <canvas id="waveCanvas" width="760" height="48"></canvas>
+          <div class="wave-meta">
+            <span id="clipQuickMeta">—</span>
+            <span id="playTime">0:00 / 0:00</span>
+          </div>
+        </div>
+        <audio id="audioPlayer" class="hidden"></audio>
+      </div>
+
+      <div class="split">
+        <div class="mini-card" style="margin-bottom:0;">
+          <h3 class="sec-label">Top Genre Matches</h3>
+          <div id="topBars"></div>
+        </div>
+        <div class="mini-card" style="margin-bottom:0;">
+          <h3 class="sec-label">Audio Vibe Snapshot</h3>
+          <div id="vibeGrid" class="vibe-grid"></div>
+        </div>
+      </div>
+
+      <!-- Detailed Analysis & Stats (Always Visible) -->
+      <div class="deep-bar">
+        <span style="font-size:0.86rem; font-weight:700; color:var(--accent);">Detailed Audio Breakdown &amp; Closest Tracks</span>
+        <span id="modelAgreementLine" style="font-size:0.8rem; color:var(--muted);"></span>
+      </div>
+
+      <div id="deepPanel" class="deep-panel">
+        <div class="split">
+          <div class="outlined-teal">
+            <h4 style="margin:0 0 8px; font-size:0.9rem; color:var(--accent);">Strongest Supporting Traits</h4>
+            <ul id="supportingList" style="margin:0; padding-left:18px; font-size:0.83rem; color:var(--muted);"></ul>
+          </div>
+          <div class="outlined-red">
+            <h4 style="margin:0 0 8px; font-size:0.9rem; color:#fda4af;">Opposing / Mixed Traits</h4>
+            <ul id="opposingList" style="margin:0; padding-left:18px; font-size:0.83rem; color:var(--muted);"></ul>
+          </div>
+        </div>
+
+        <div class="split">
+          <div class="mini-card">
+            <h4>Mel Spectrogram</h4>
+            <canvas id="melCanvas" class="viz" width="440" height="110"></canvas>
+          </div>
+          <div class="mini-card">
+            <h4>12-Bin Pitch Class Profile</h4>
+            <canvas id="chromaCanvas" class="viz" width="440" height="110"></canvas>
+          </div>
+        </div>
+
+        <div class="mini-card">
+          <h4>Classifier Votes</h4>
+          <div id="modelVotesGrid" class="vibe-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));"></div>
+        </div>
+
+        <div class="mini-card">
+          <h4>Closest Reference Clips (Cosine Similarity)</h4>
+          <table>
+            <thead><tr><th>Filename</th><th>Genre</th><th>Similarity</th><th>Tempo</th><th>Centroid</th></tr></thead>
+            <tbody id="closestBody"></tbody>
+          </table>
+        </div>
+
+        <div class="mini-card">
+          <details>
+            <summary style="cursor:pointer; font-size:0.86rem; font-weight:700; color:var(--accent); display:flex; align-items:center; justify-content:space-between;">
+              <span>Decision Graphs (How the Algorithm Reached This Genre)</span>
+              <span style="font-size:0.75rem; color:var(--muted); font-weight:500;">Click to expand / collapse ▾</span>
+            </summary>
+            <div class="graphs-grid" style="margin-top:12px;">
+              <div class="mini-card graph-card" style="margin-bottom:0;" onclick="openCanvasModal('probDistCanvas', 'All-Genre Probability Spread (SVM RBF)', 'Ranked class probabilities across all 16 genres for your uploaded track.')">
+                <div class="graph-card-head">
+                  <h4>All-Genre Probability Spread (SVM RBF)</h4>
+                  <span class="zoom-pill">Tap to enlarge ↗</span>
+                </div>
+                <canvas id="probDistCanvas" class="viz zoomable-canvas" width="440" height="280" style="height:280px;"></canvas>
+              </div>
+              <div class="mini-card graph-card" style="margin-bottom:0;" onclick="openCanvasModal('traitPullCanvas', $('traitChartTitle').textContent, 'Positive teal bars pull toward the predicted genre; coral bars pull toward the runner-up.')">
+                <div class="graph-card-head">
+                  <h4 id="traitChartTitle">Acoustic Feature Pull (Winner vs Runner-Up)</h4>
+                  <span class="zoom-pill">Tap to enlarge ↗</span>
+                </div>
+                <canvas id="traitPullCanvas" class="viz zoomable-canvas" width="440" height="280" style="height:280px;"></canvas>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div class="mini-card" style="margin-bottom:0;">
+          <details open>
+            <summary style="cursor:pointer; font-size:0.85rem; font-weight:700; color:var(--primary);">5-Category Breakdown &amp; 57 GTZAN Features</summary>
+            <div id="categoriesTable" style="margin-top:12px;"></div>
+            <div style="margin-top:14px; overflow-x:auto;">
+              <table>
+                <thead><tr><th>Feature</th><th>Value</th></tr></thead>
+                <tbody id="features57Body"></tbody>
+              </table>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Outlined Section: Add More Datasets (Left) + Model Benchmark Box (Right) -->
+    <section id="datasetSection" class="card">
+      <div style="margin-bottom:16px;">
+        <h2 style="margin:0; font-size:1.1rem; font-weight:800; color:#fff;">Add More Datasets &amp; Model Stats</h2>
+        <p id="datasetDesc" style="margin:3px 0 0; font-size:0.83rem; color:var(--muted);"></p>
+      </div>
+
+      <div class="split" style="margin-top:0;">
+        <!-- Left Outlined Box: Add More Datasets -->
+        <div class="outlined-red">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <h4 style="margin:0; font-size:0.96rem; color:#fda4af;">Add More Datasets</h4>
+            <span class="tag-pill">Custom Genres</span>
+          </div>
+          <div style="margin-bottom:12px;">
+            <div style="font-size:0.78rem; color:var(--muted); margin-bottom:5px;">Upload <code>features_30_sec.csv</code></div>
+            <div class="flex-row">
+              <input type="file" id="csvInput" accept=".csv" style="font-size:0.8rem; max-width:225px;" />
+              <button id="uploadCsvBtn" type="button" class="btn" style="padding:7px 14px; font-size:0.8rem;">Train CSV</button>
+            </div>
+          </div>
+          <div>
+            <div style="font-size:0.78rem; color:var(--muted); margin-bottom:5px;">Or local CSV / audio folder path (one subfolder per genre)</div>
+            <div class="flex-row">
+              <input type="text" id="localPathInput" placeholder="e.g. C:\data\my_hindi_genres" style="flex:1; min-width:170px;" />
+              <button id="trainPathBtn" type="button" class="btn secondary" style="padding:7px 14px; font-size:0.8rem;">Train Path</button>
+            </div>
+          </div>
+          <div id="trainStatus" style="font-size:0.82rem; color:var(--muted); margin-top:10px;"></div>
+        </div>
+
+        <!-- Right Outlined Box: Model Benchmark -->
+        <div class="outlined-teal">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <h4 style="margin:0; font-size:0.96rem; color:var(--accent);">Model Benchmark (CV &amp; Test)</h4>
+            <span id="benchmarkGenresPill" style="font-size:0.74rem; padding:3px 9px; border-radius:999px; background:rgba(45,212,191,0.15); border:1px solid rgba(45,212,191,0.35); color:#ccfbf1; font-weight:600;">—</span>
+          </div>
+          <div id="benchmarkBars" style="margin-bottom:12px;"></div>
+          <table>
+            <thead><tr><th>Model</th><th>Set</th><th>Acc</th><th>Macro-F1</th></tr></thead>
+            <tbody id="modelResultsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="mini-card" style="margin-top:18px; margin-bottom:0;">
+        <details>
+          <summary style="cursor:pointer; font-size:0.9rem; font-weight:700; color:var(--accent); display:flex; align-items:center; justify-content:space-between;">
+            <span>SQLite Database Tracks</span>
+            <span style="font-size:0.76rem; color:var(--muted); font-weight:500;">Click to expand / collapse ▾</span>
+          </summary>
+          <div style="margin-top:12px;">
+            <div style="display:flex; justify-content:flex-end; align-items:center; gap:10px; margin-bottom:8px; flex-wrap:wrap;">
+              <div class="flex-row">
+                <select id="genreFilter" style="width:170px; padding:5px 9px; font-size:0.8rem;">
+                  <option value="">All Genres</option>
+                </select>
+                <button id="refreshDbBtn" type="button" class="btn secondary" style="padding:5px 11px; font-size:0.78rem;">Refresh</button>
+              </div>
+            </div>
+            <div style="overflow-x:auto; max-height:240px; overflow-y:auto;">
+              <table>
+                <thead><tr><th>Filename</th><th>Genre</th><th>Tempo</th><th>Centroid</th><th>RMS</th></tr></thead>
+                <tbody id="songsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <div class="mini-card" style="margin-top:14px; margin-bottom:0;">
+        <details>
+          <summary style="cursor:pointer; font-size:0.9rem; font-weight:700; color:#fda4af; display:flex; align-items:center; justify-content:space-between;">
+            <span>Algorithm Pipeline &amp; Evaluation Graphs</span>
+            <span style="font-size:0.76rem; color:var(--muted); font-weight:500;">Click to expand / collapse ▾</span>
+          </summary>
+          <p style="margin:10px 0 14px; font-size:0.82rem; color:var(--muted);">
+            Visuals generated from the 1,716-track RMS-normalized pipeline showing class balance, how acoustic features (MFCC 1, Spectral Centroid, Tempo) separate genres, feature correlations, and the held-out Confusion Matrix. <strong>Tap or click any graph to open it full-screen.</strong>
+          </p>
+          <div class="graphs-grid">
+            <div class="mini-card graph-card graph-wide" style="margin-bottom:0;" data-plot-idx="0">
+              <div class="graph-card-head">
+                <h4>1. Confusion Matrix — SVM (RBF, 16 Genres Held-Out Test Set)</h4>
+                <span class="zoom-pill">Tap to enlarge ↗</span>
+              </div>
+              <img src="/api/plots/confusion_matrix.png" alt="Confusion Matrix" loading="lazy" />
+            </div>
+            <div class="mini-card graph-card" style="margin-bottom:0;" data-plot-idx="1">
+              <div class="graph-card-head">
+                <h4>2. MFCC 1 (Spectral Timbre Envelope) by Genre</h4>
+                <span class="zoom-pill">Tap to enlarge ↗</span>
+              </div>
+              <img src="/api/plots/eda_mfcc1.png" alt="MFCC 1 by Genre" loading="lazy" />
+            </div>
+            <div class="mini-card graph-card" style="margin-bottom:0;" data-plot-idx="2">
+              <div class="graph-card-head">
+                <h4>3. Spectral Centroid (Brightness) by Genre</h4>
+                <span class="zoom-pill">Tap to enlarge ↗</span>
+              </div>
+              <img src="/api/plots/eda_spectral_centroid.png" alt="Spectral Centroid by Genre" loading="lazy" />
+            </div>
+            <div class="mini-card graph-card" style="margin-bottom:0;" data-plot-idx="3">
+              <div class="graph-card-head">
+                <h4>4. Tempo (BPM) Distribution by Genre</h4>
+                <span class="zoom-pill">Tap to enlarge ↗</span>
+              </div>
+              <img src="/api/plots/eda_tempo.png" alt="Tempo by Genre" loading="lazy" />
+            </div>
+            <div class="mini-card graph-card" style="margin-bottom:0;" data-plot-idx="4">
+              <div class="graph-card-head">
+                <h4>5. Dataset Class Balance (1,716 Tracks)</h4>
+                <span class="zoom-pill">Tap to enlarge ↗</span>
+              </div>
+              <img src="/api/plots/eda_genre_balance.png" alt="Genre Balance" loading="lazy" />
+            </div>
+            <div class="mini-card graph-card graph-wide" style="margin-bottom:0;" data-plot-idx="5">
+              <div class="graph-card-head">
+                <h4>6. Feature Correlation Matrix (Representative 15 Features)</h4>
+                <span class="zoom-pill">Tap to enlarge ↗</span>
+              </div>
+              <img src="/api/plots/eda_correlation.png" alt="Feature Correlation Matrix" loading="lazy" />
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+  </div>
+
+  <!-- Full-Screen Tap-to-Enlarge Lightbox Modal -->
+  <div id="graphModal" class="graph-modal hidden" role="dialog" aria-modal="true" aria-labelledby="graphModalTitle">
+    <div class="graph-modal-panel" onclick="event.stopPropagation()">
+      <div class="graph-modal-top">
+        <div>
+          <h3 id="graphModalTitle" class="graph-modal-title">—</h3>
+          <p id="graphModalSub" class="graph-modal-sub">—</p>
+        </div>
+        <div class="graph-modal-actions">
+          <button id="modalPrevBtn" type="button" class="modal-icon-btn" title="Previous graph (←)">‹ Prev</button>
+          <span id="modalCounter" style="font-size:0.78rem; color:var(--muted); min-width:38px; text-align:center;">1 / 6</span>
+          <button id="modalNextBtn" type="button" class="modal-icon-btn" title="Next graph (→)">Next ›</button>
+          <button id="modalCloseBtn" type="button" class="modal-icon-btn" title="Close (Esc)">✕ Close</button>
+        </div>
+      </div>
+      <div class="graph-modal-stage">
+        <img id="graphModalImg" src="" alt="Enlarged graph" />
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    const INDIAN_GENRES = new Set([
+      "folk_traditional", "indian_classical", "religious", "sufi_qawwali"
+    ]);
+
+    const GENRE_LABELS = {
+      blues: "Blues",
+      classical: "Classical",
+      country: "Country",
+      electronic_edm: "Electronic / EDM",
+      folk_traditional: "Folk & Traditional",
+      hip_hop_rap: "Hip-Hop & Rap",
+      indian_classical: "Indian & South Asian Classical",
+      jazz: "Jazz",
+      metal: "Metal",
+      pop: "Pop",
+      reggae_caribbean: "Reggae & Caribbean",
+      religious: "Religious",
+      rock: "Rock",
+      soul_rnb: "Soul & R&B",
+      sufi_qawwali: "Sufi & Qawwali",
+      trap: "Trap",
+    };
+
+    let currentWaveform = [];
+    const audioEl = $("audioPlayer");
+
+    function formatGenreName(g) {
+      const key = String(g || "").toLowerCase();
+      return GENRE_LABELS[key] || key.replace(/_/g, " ");
+    }
+
+    function setPlayingVisual(playing) {
+      $("playBtn").textContent = playing ? "❚❚" : "▶";
+      $("vinylIcon").classList.toggle("paused", !playing);
+      $("eqVisual").classList.toggle("paused", !playing);
+    }
+
+    function fmtTime(sec) {
+      if (!Number.isFinite(sec) || sec < 0) return "0:00";
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${String(s).padStart(2, "0")}`;
+    }
+
+    function drawWaveform(peaks, progress = 0) {
+      const canvas = $("waveCanvas");
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      const bars = peaks.length || 68;
+      const step = w / bars;
+      for (let i = 0; i < bars; i++) {
+        const amp = peaks.length ? peaks[i] : 0.25;
+        const bh = Math.max(4, Math.min(1, amp) * (h - 6));
+        ctx.fillStyle = (i / bars) <= progress ? "#f43f5e" : "#14b8a6";
+        ctx.fillRect(i * step + 1, (h - bh) / 2, Math.max(2, step - 2), bh);
+      }
+    }
+
+    function drawMel(matrix) {
+      const canvas = $("melCanvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!matrix || !matrix.length) return;
+      const rows = matrix.length;
+      const cols = matrix[0].length;
+      const cw = canvas.width / cols;
+      const ch = canvas.height / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const db = matrix[rows - 1 - r][c];
+          const norm = Math.max(0, Math.min(1, (db + 80) / 80));
+          ctx.fillStyle = `hsl(${220 - norm * 170}, 85%, ${10 + norm * 55}%)`;
+          ctx.fillRect(c * cw, r * ch, Math.ceil(cw), Math.ceil(ch));
+        }
+      }
+    }
+
+    function drawChroma(pitchClasses) {
+      const canvas = $("chromaCanvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const maxVal = Math.max(...pitchClasses.map((p) => p.value), 0.01);
+      const bw = canvas.width / pitchClasses.length;
+      ctx.font = "11px sans-serif";
+      ctx.textAlign = "center";
+      pitchClasses.forEach((p, i) => {
+        const bh = (p.value / maxVal) * (canvas.height - 26);
+        ctx.fillStyle = "#2dd4bf";
+        ctx.fillRect(i * bw + 7, canvas.height - 19 - bh, bw - 14, bh);
+        ctx.fillStyle = "#8ee3df";
+        ctx.fillText(p.note, i * bw + bw / 2, canvas.height - 4);
+      });
+    }
+
+    function drawProbDist(probs) {
+      const canvas = $("probDistCanvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      const list = (probs || []).slice(0, 16);
+      if (!list.length) return;
+      const maxP = Math.max(10, list[0].probability || 10);
+      const rowH = (h - 14) / list.length;
+      const labelW = 148;
+      const barArea = w - labelW - 48;
+      ctx.font = "10.5px sans-serif";
+      ctx.textBaseline = "middle";
+      list.forEach((item, idx) => {
+        const y = 7 + idx * rowH + rowH / 2;
+        ctx.fillStyle = idx === 0 ? "#ffe4e6" : "#b8dad6";
+        ctx.textAlign = "right";
+        const name = formatGenreName(item.genre);
+        ctx.fillText(name.length > 22 ? name.slice(0, 20) + "…" : name, labelW - 8, y);
+
+        const bw = Math.max(2, (item.probability / maxP) * barArea);
+        ctx.fillStyle = idx === 0 ? "#f43f5e" : (idx === 1 ? "#2dd4bf" : "rgba(45,212,191,0.45)");
+        ctx.fillRect(labelW, y - Math.max(3, rowH * 0.34), bw, Math.max(6, rowH * 0.68));
+
+        ctx.fillStyle = "#8ee3df";
+        ctx.textAlign = "left";
+        ctx.fillText(`${item.probability.toFixed(1)}%`, labelW + bw + 5, y);
+      });
+    }
+
+    function drawTraitPull(exp) {
+      const canvas = $("traitPullCanvas");
+      if (!canvas || !exp) return;
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      const allTraits = [];
+      (exp.categories || []).forEach((c) => {
+        (c.traits || []).forEach((t) => allTraits.push(t));
+      });
+      allTraits.sort((a, b) => Math.abs(b.score) - Math.abs(a.score));
+      const top = allTraits.slice(0, 10);
+      if (!top.length) return;
+
+      $("traitChartTitle").textContent = `Acoustic Pull: ${formatGenreName(exp.winner)} (right) vs ${formatGenreName(exp.runner_up)} (left)`;
+      const midX = Math.round(w * 0.56);
+      const halfSpan = w - midX - 42;
+      const maxScore = Math.max(0.5, ...top.map((t) => Math.min(4, Math.abs(t.score))));
+      const rowH = (h - 24) / top.length;
+
+      ctx.strokeStyle = "rgba(45,212,191,0.35)";
+      ctx.beginPath();
+      ctx.moveTo(midX, 8);
+      ctx.lineTo(midX, h - 18);
+      ctx.stroke();
+
+      ctx.font = "10.5px sans-serif";
+      ctx.textBaseline = "middle";
+      top.forEach((t, idx) => {
+        const y = 10 + idx * rowH + rowH / 2;
+        ctx.fillStyle = "#c9e8e5";
+        ctx.textAlign = "right";
+        const lbl = t.label.length > 24 ? t.label.slice(0, 22) + "…" : t.label;
+        ctx.fillText(lbl, midX - 10, y);
+
+        const clamped = Math.max(-4, Math.min(4, t.score));
+        const bw = Math.max(2, (Math.abs(clamped) / maxScore) * halfSpan);
+        if (clamped >= 0) {
+          ctx.fillStyle = "#2dd4bf";
+          ctx.fillRect(midX + 2, y - 5, bw, 10);
+          ctx.fillStyle = "#99f6e4";
+          ctx.textAlign = "left";
+          ctx.fillText(`+${t.score.toFixed(2)}`, midX + bw + 6, y);
+        } else {
+          ctx.fillStyle = "#f43f5e";
+          ctx.fillRect(midX - 2 - bw, y - 5, bw, 10);
+          ctx.fillStyle = "#fda4af";
+          ctx.textAlign = "left";
+          ctx.fillText(`${t.score.toFixed(2)}`, midX + 6, y);
+        }
+      });
+    }
+
+    async function refreshStatus() {
+      const res = await fetch("/api/status");
+      const data = await res.json();
+      const dot = $("statusDot");
+      dot.className = "dot " + (data.model_loaded ? (data.is_synthetic ? "" : "ok") : "err");
+
+      const genres = data.genres || [];
+      if (data.model_loaded) {
+        const mode = data.is_synthetic ? "Demo Model" : "Trained Model";
+        $("statusText").textContent = `${mode} (${data.track_count} tracks)`;
+        $("primaryModelPill").textContent = `${data.primary_model_name} ★`;
+        $("genreCountBadge").textContent = `${genres.length} Genres`;
+        $("activeGenresCount").textContent = `${genres.length} Total`;
+        $("benchmarkGenresPill").textContent = `${genres.length} Genres`;
+        $("datasetDesc").textContent = `${data.source_desc || mode} • Primary: ${data.primary_model_name} • ffmpeg: ${data.ffmpeg_available ? "ready" : "missing"}`;
+      } else {
+        $("statusText").textContent = "No Model Loaded";
+        $("primaryModelPill").textContent = "No Model";
+        $("datasetDesc").textContent = "Upload features_30_sec.csv or enter an audio folder path to train.";
+      }
+
+      $("activeGenresBox").innerHTML = genres.length
+        ? genres.map((g) => `<span class="genre-chip ${INDIAN_GENRES.has(g.toLowerCase()) ? "indian" : ""}">${formatGenreName(g)}</span>`).join("")
+        : `<span style="font-size:0.8rem; color:var(--muted);">No genres loaded yet.</span>`;
+
+      $("demoNotice").innerHTML = data.is_synthetic
+        ? `<div class="banner" style="margin-bottom:18px; margin-top:0;">Running with the <strong>synthetic demo model</strong>. Use <strong>Add More Datasets</strong> below to load real audio or GTZAN data.</div>`
+        : (!data.model_loaded ? `<div class="banner error" style="margin-bottom:18px; margin-top:0;">No trained model found. Use <strong>Add More Datasets</strong> below to train one.</div>` : "");
+
+      const filter = $("genreFilter");
+      const prev = filter.value;
+      filter.innerHTML = `<option value="">All Genres</option>` + genres.map((g) => `<option value="${g}">${formatGenreName(g)}</option>`).join("");
+      filter.value = prev;
+    }
+
+    async function loadDbExplorer() {
+      const genre = $("genreFilter").value;
+      const res = await fetch(`/api/db/songs?genre=${encodeURIComponent(genre)}&limit=50`);
+      const data = await res.json();
+      const results = data.model_results || [];
+
+      $("benchmarkBars").innerHTML = results.map((r, i) => `
+        <div class="bar-item">
+          <div class="bar-head">
+            <span>${r.model_name}${i === 0 ? " ★" : ""}</span>
+            <span style="color:var(--muted);">${(Number(r.accuracy) * 100).toFixed(1)}% Acc</span>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:${Math.min(100, Number(r.accuracy) * 100)}%; background:${i === 0 ? "linear-gradient(90deg, #f43f5e, #2dd4bf)" : "#2dd4bf"};"></div>
+          </div>
+        </div>
+      `).join("");
+
+      $("modelResultsBody").innerHTML = results.map((r) => `
+        <tr>
+          <td>${r.model_name}</td>
+          <td>${r.feature_set}</td>
+          <td>${Number(r.accuracy).toFixed(3)}</td>
+          <td>${Number(r.macro_f1).toFixed(3)}</td>
+        </tr>
+      `).join("") || `<tr><td colspan="4" style="color:var(--muted);">No metrics yet.</td></tr>`;
+
+      $("songsBody").innerHTML = (data.songs || []).map((s) => `
+        <tr>
+          <td>${s.filename}</td>
+          <td style="text-transform:capitalize;">${formatGenreName(s.genre)}</td>
+          <td>${Number(s.tempo).toFixed(1)}</td>
+          <td>${Number(s.spectral_centroid_mean).toFixed(1)}</td>
+          <td>${Number(s.rms_mean).toFixed(4)}</td>
+        </tr>
+      `).join("") || `<tr><td colspan="5" style="color:var(--muted);">No tracks found.</td></tr>`;
+    }
+
+    async function analyzeFile(file) {
+      if (!file) return;
+      $("analyzeError").classList.add("hidden");
+      $("analyzeLoading").classList.remove("hidden");
+      $("eqVisual").classList.remove("paused");
+      $("vinylIcon").classList.remove("paused");
+
+      const form = new FormData();
+      form.append("audio", file);
+      try {
+        const res = await fetch("/api/analyze", { method: "POST", body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Analysis failed.");
+        renderAnalysis(data);
+      } catch (err) {
+        $("analyzeError").textContent = err.message;
+        $("analyzeError").classList.remove("hidden");
+      } finally {
+        $("analyzeLoading").classList.add("hidden");
+        if (audioEl.paused) setPlayingVisual(false);
+      }
+    }
+
+    function renderAnalysis(data) {
+      $("resultSection").classList.remove("hidden");
+      const v = data.verdict;
+      const ci = data.clip_info;
+
+      $("clipFilename").textContent = data.filename;
+      $("clipDuration").textContent = `${ci.analyzed_window_sec}s analyzed (of ${ci.duration_sec}s)`;
+      $("verdictGenre").textContent = formatGenreName(v.predicted_genre);
+      $("runnerUpPill").textContent = `Runner-up: ${formatGenreName(v.runner_up)} (${v.runner_up_pct.toFixed(1)}%)`;
+      $("verdictSummary").textContent = v.summary;
+      $("verdictConf").textContent = `${v.confidence_pct.toFixed(0)}%`;
+
+      const circ = 251.2;
+      $("confArc").style.strokeDashoffset = (circ * (1 - v.confidence_pct / 100)).toFixed(1);
+
+      $("verdictWarnings").innerHTML = (v.warnings || [])
+        .map((w) => `<div class="banner">${w}</div>`)
+        .join("");
+
+      audioEl.src = data.audio_url;
+      setPlayingVisual(false);
+      currentWaveform = ci.waveform || [];
+      drawWaveform(currentWaveform, 0);
+      $("clipQuickMeta").textContent = `${ci.tempo_bpm} BPM • ${ci.estimated_key} • Brightness ${ci.brightness_hz} Hz`;
+      $("playTime").textContent = `0:00 / ${fmtTime(ci.duration_sec)}`;
+
+      const top4 = (v.probabilities || []).slice(0, 4);
+      $("topBars").innerHTML = top4.map((p, idx) => `
+        <div class="bar-item">
+          <div class="bar-head">
+            <span>${formatGenreName(p.genre)}</span>
+            <span style="color:var(--muted);">${p.probability.toFixed(1)}%</span>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:${Math.min(100, p.probability)}%; background:${idx === 0 ? "#f43f5e" : (idx === 1 ? "#2dd4bf" : "#14b8a6")};"></div>
+          </div>
+        </div>
+      `).join("");
+
+      $("vibeGrid").innerHTML = [
+        ["Tempo", `${ci.tempo_bpm} BPM`],
+        ["Est. Key", ci.estimated_key],
+        ["Loudness", `${ci.loudness_dbfs} dBFS`],
+        ["Percussive", `${ci.percussive_share_pct}%`],
+      ].map(([l, val]) => `<div class="vibe-box"><div class="lbl">${l}</div><div class="val">${val}</div></div>`).join("");
+
+      $("modelAgreementLine").textContent = (v.model_votes || []).map((m) => `${m.model}: ${formatGenreName(m.genre)}`).join(" • ");
+      $("modelVotesGrid").innerHTML = (v.model_votes || []).map((m) => `
+        <div class="vibe-box">
+          <div class="lbl">${m.model}${m.is_primary ? " ★" : ""}</div>
+          <div class="val" style="text-transform:capitalize;">${formatGenreName(m.genre)} (${m.confidence_pct.toFixed(1)}%)</div>
+        </div>
+      `).join("");
+
+      const exp = data.explanation;
+      $("supportingList").innerHTML = (exp.supporting_traits || []).map((t) =>
+        `<li><strong>${t.label}</strong>: ${t.clip_value} (${formatGenreName(exp.winner)} avg ${t.winner_mean})</li>`
+      ).join("") || `<li>None</li>`;
+      $("opposingList").innerHTML = (exp.opposing_traits || []).map((t) =>
+        `<li><strong>${t.label}</strong>: ${t.clip_value} (${formatGenreName(exp.runner_up)} avg ${t.runner_up_mean})</li>`
+      ).join("") || `<li>None</li>`;
+
+      drawMel(ci.mel_spectrogram || []);
+      drawChroma(ci.pitch_classes || []);
+      drawProbDist(v.probabilities || []);
+      drawTraitPull(exp);
+
+      $("closestBody").innerHTML = (data.closest_clips || []).map((c) => `
+        <tr>
+          <td>${c.filename}</td>
+          <td style="text-transform:capitalize;">${formatGenreName(c.label)}</td>
+          <td>${c.similarity_pct}%</td>
+          <td>${Number(c.tempo).toFixed(1)}</td>
+          <td>${Number(c.spectral_centroid_mean).toFixed(1)}</td>
+        </tr>
+      `).join("");
+
+      $("categoriesTable").innerHTML = (exp.categories || []).map((cat) => `
+        <div style="margin-bottom:10px;">
+          <div style="font-weight:600; font-size:0.82rem; color:var(--muted); margin-bottom:4px;">${cat.category}</div>
+          <table>
+            <thead><tr><th>Trait</th><th>Clip</th><th>${formatGenreName(exp.winner)}</th><th>${formatGenreName(exp.runner_up)}</th></tr></thead>
+            <tbody>
+              ${cat.traits.map((t) => `
+                <tr><td>${t.label}</td><td>${t.clip_value}</td><td>${t.winner_mean}</td><td>${t.runner_up_mean}</td></tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      `).join("");
+
+      $("features57Body").innerHTML = Object.entries(data.features_57 || {}).map(([k, val]) =>
+        `<tr><td><code>${k}</code></td><td>${val}</td></tr>`
+      ).join("");
+    }
+
+    $("playBtn").addEventListener("click", () => {
+      if (!audioEl.src) return;
+      if (audioEl.paused) {
+        audioEl.play();
+      } else {
+        audioEl.pause();
+      }
+    });
+    audioEl.addEventListener("play", () => setPlayingVisual(true));
+    audioEl.addEventListener("pause", () => setPlayingVisual(false));
+    audioEl.addEventListener("ended", () => { setPlayingVisual(false); drawWaveform(currentWaveform, 0); });
+    audioEl.addEventListener("timeupdate", () => {
+      const dur = audioEl.duration || 0;
+      const cur = audioEl.currentTime || 0;
+      $("playTime").textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
+      drawWaveform(currentWaveform, dur > 0 ? cur / dur : 0);
+    });
+    $("waveCanvas").addEventListener("click", (e) => {
+      if (!audioEl.duration) return;
+      const rect = e.target.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      audioEl.currentTime = ratio * audioEl.duration;
+    });
+
+    const dropzone = $("dropzone");
+    $("chooseAudioBtn").addEventListener("click", (e) => { e.stopPropagation(); $("audioInput").click(); });
+    dropzone.addEventListener("click", () => $("audioInput").click());
+    $("audioInput").addEventListener("change", (e) => analyzeFile(e.target.files[0]));
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer.files.length) analyzeFile(e.dataTransfer.files[0]);
+    });
+
+    $("datasetToggleBtn").addEventListener("click", () => {
+      $("datasetSection").scrollIntoView({ behavior: "smooth" });
+    });
+
+    $("uploadCsvBtn").addEventListener("click", async () => {
+      const file = $("csvInput").files[0];
+      if (!file) return;
+      $("trainStatus").textContent = "Training models from uploaded CSV...";
+      const form = new FormData();
+      form.append("csv", file);
+      const res = await fetch("/api/train", { method: "POST", body: form });
+      const data = await res.json();
+      $("trainStatus").textContent = res.ok
+        ? `Trained on ${data.track_count} tracks (${data.primary_model_name}).`
+        : `Error: ${data.error}`;
+      refreshStatus();
+      loadDbExplorer();
+    });
+    $("trainPathBtn").addEventListener("click", async () => {
+      const path = $("localPathInput").value.trim();
+      if (!path) return;
+      $("trainStatus").textContent = "Training models from local path...";
+      const res = await fetch("/api/train", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path }),
+      });
+      const data = await res.json();
+      $("trainStatus").textContent = res.ok
+        ? `Trained on ${data.track_count} tracks (${data.primary_model_name}).`
+        : `Error: ${data.error}`;
+      refreshStatus();
+      loadDbExplorer();
+    });
+    $("refreshDbBtn").addEventListener("click", loadDbExplorer);
+    $("genreFilter").addEventListener("change", loadDbExplorer);
+
+    // Full-screen Lightbox Gallery for Pipeline & Decision Graphs
+    const PIPELINE_PLOTS = [
+      {
+        src: "/api/plots/confusion_matrix.png",
+        title: "1. Confusion Matrix — SVM (RBF, 16 Genres)",
+        sub: "Diagonal counts show correct predictions on the held-out test set; off-diagonal cells show which genres share acoustic traits.",
+        whiteBg: true,
+      },
+      {
+        src: "/api/plots/eda_mfcc1.png",
+        title: "2. MFCC 1 (Spectral Timbre Envelope) by Genre",
+        sub: "Broadband spectral-tilt descriptor separating acoustic orchestral/raga music from bright distorted genres.",
+        whiteBg: true,
+      },
+      {
+        src: "/api/plots/eda_spectral_centroid.png",
+        title: "3. Spectral Centroid (Brightness) by Genre",
+        sub: "Higher spectral centroids indicate sharper high-frequency energy (e.g., Metal and Rock vs Classical and Jazz).",
+        whiteBg: true,
+      },
+      {
+        src: "/api/plots/eda_tempo.png",
+        title: "4. Tempo (BPM) Distribution by Genre",
+        sub: "Estimated beat tempo spread across all 16 genres.",
+        whiteBg: true,
+      },
+      {
+        src: "/api/plots/eda_genre_balance.png",
+        title: "5. Dataset Class Balance (1,716 Tracks)",
+        sub: "Exact RMS-normalized track counts per genre used to train and evaluate all four models.",
+        whiteBg: true,
+      },
+      {
+        src: "/api/plots/eda_correlation.png",
+        title: "6. Feature Correlation Matrix (Representative 15 Features)",
+        sub: "Shows correlated spectral and MFCC clusters and why keeping all 57 features preserves complementary signal.",
+        whiteBg: true,
+      },
+    ];
+    let activePlotIdx = -1;
+
+    function showLightboxImage(src, title, sub, whiteBg = false, galleryIdx = -1) {
+      activePlotIdx = galleryIdx;
+      const img = $("graphModalImg");
+      img.src = src;
+      img.style.background = whiteBg ? "#ffffff" : "#041114";
+      img.style.padding = whiteBg ? "6px" : "0";
+      $("graphModalTitle").textContent = title;
+      $("graphModalSub").textContent = sub;
+      const isGallery = galleryIdx >= 0;
+      $("modalPrevBtn").classList.toggle("hidden", !isGallery);
+      $("modalNextBtn").classList.toggle("hidden", !isGallery);
+      $("modalCounter").classList.toggle("hidden", !isGallery);
+      if (isGallery) {
+        $("modalCounter").textContent = `${galleryIdx + 1} / ${PIPELINE_PLOTS.length}`;
+      }
+      $("graphModal").classList.remove("hidden");
+      document.body.style.overflow = "hidden";
+    }
+
+    function openCanvasModal(canvasId, title, sub) {
+      const c = $(canvasId);
+      if (!c) return;
+      showLightboxImage(c.toDataURL("image/png"), title, sub, false, -1);
+    }
+
+    function closeGraphModal() {
+      $("graphModal").classList.add("hidden");
+      document.body.style.overflow = "";
+    }
+
+    document.querySelectorAll("[data-plot-idx]").forEach((card) => {
+      card.addEventListener("click", () => {
+        const idx = Number(card.getAttribute("data-plot-idx"));
+        const p = PIPELINE_PLOTS[idx];
+        if (p) showLightboxImage(p.src, p.title, p.sub, p.whiteBg, idx);
+      });
+    });
+
+    $("modalPrevBtn").addEventListener("click", () => {
+      if (activePlotIdx < 0) return;
+      const next = (activePlotIdx - 1 + PIPELINE_PLOTS.length) % PIPELINE_PLOTS.length;
+      const p = PIPELINE_PLOTS[next];
+      showLightboxImage(p.src, p.title, p.sub, p.whiteBg, next);
+    });
+    $("modalNextBtn").addEventListener("click", () => {
+      if (activePlotIdx < 0) return;
+      const next = (activePlotIdx + 1) % PIPELINE_PLOTS.length;
+      const p = PIPELINE_PLOTS[next];
+      showLightboxImage(p.src, p.title, p.sub, p.whiteBg, next);
+    });
+    $("modalCloseBtn").addEventListener("click", closeGraphModal);
+    $("graphModal").addEventListener("click", closeGraphModal);
+    document.addEventListener("keydown", (e) => {
+      if ($("graphModal").classList.contains("hidden")) return;
+      if (e.key === "Escape") closeGraphModal();
+      if (e.key === "ArrowLeft" && activePlotIdx >= 0) $("modalPrevBtn").click();
+      if (e.key === "ArrowRight" && activePlotIdx >= 0) $("modalNextBtn").click();
+    });
+
+    refreshStatus();
+    loadDbExplorer();
+  </script>
+</body>
+</html>
