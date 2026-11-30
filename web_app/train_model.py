@@ -30,17 +30,17 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
-PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
-if PROJECT_ROOT not in sys.path:
-    sys.path.insert(0, PROJECT_ROOT)
+WEB_APP_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(WEB_APP_DIR)
 SRC_DIR = os.path.join(PROJECT_ROOT, "src")
-if SRC_DIR not in sys.path:
-    sys.path.insert(0, SRC_DIR)
+for _p in (WEB_APP_DIR, PROJECT_ROOT, SRC_DIR):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 import database_utils as dbu
 import model_utils as mu
-from src.audio_features import FEATURE_COLS, extract_gtzan_57, load_audio_clip
-from src.genre_explainer import compute_genre_profiles
+from core.audio_features import FEATURE_COLS, extract_gtzan_57, load_audio_clip
+from core.genre_explainer import compute_genre_profiles
 
 RANDOM_STATE = 42
 AUDIO_EXTS = {".wav", ".mp3", ".m4a", ".au", ".flac", ".ogg", ".aac", ".opus"}
@@ -129,7 +129,7 @@ CLAP_GENRE_PROMPTS: Dict[str, List[str]] = {
 def _compute_clap_prompt_bank(classes: List[str]) -> Dict[str, np.ndarray]:
     """Compute normalized CLAP text-prompt prototypes for zero-shot anchoring."""
     import torch
-    from src.clap_features import get_clap_components
+    from core.clap_features import get_clap_components
 
     proc, mdl = get_clap_components()
     bank: Dict[str, np.ndarray] = {}

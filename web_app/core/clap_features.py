@@ -16,7 +16,7 @@ import numpy as np
 import torch
 from transformers import ClapModel, ClapProcessor
 
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HF_CACHE_DIR = os.path.join(PROJECT_ROOT, "models", "hf_cache")
 MODEL_ID = "laion/clap-htsat-unfused"
 CLAP_DIM = 512

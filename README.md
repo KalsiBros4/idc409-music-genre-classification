@@ -21,7 +21,7 @@ We use the **GTZAN Music Genre Classification** dataset (1 000 tracks across 10 
 | Database (read, write, modify) | SQLite via `src/database_utils.py` and notebook Section 4 |
 | Exploratory Data Analysis | Section 3: genre balance, tempo, spectral centroid, MFCC plots, correlation heatmap |
 | Feature understanding and reduction | Section 6: SelectKBest k=15 vs full 57 features |
-| Machine-learning model | Sections 5–6: Baseline, KNN, LR, SVM, Random Forest |
+| Machine-learning model | Sections 5–6: Baseline, LR, SVM, Random Forest |
 | Evaluation metrics | Accuracy, macro F1, confusion matrix, per-class report |
 | GitHub | This repository |
 
@@ -44,8 +44,11 @@ idc409-music-genre-classification/
 ├── src/
 │   ├── database_utils.py              ← SQLite helper functions
 │   └── model_utils.py                 ← Model selection and evaluation helpers
-└── tests/
-    └── test_smoke.py                  ← 21 environment, DB, and model unit/regression tests
+├── tests/
+│   └── test_smoke.py                  ← 21 environment, DB, and model unit/regression tests
+├── web_app/                           ← Genre Lens web UI, CLAP Hybrid pipeline & 16-genre plots
+└── presentation/
+    └── IDC409_Music_Genre_Classification.pptx  ← 12-slide project walkthrough deck
 ```
 
 ---
@@ -66,31 +69,16 @@ idc409-music-genre-classification/
 
 The dataset file is **not committed** to this repository (redistribution terms). See `data/README.md` for download instructions.
 
-### Extended Dataset — 16 True Musical Genres (RMS-Normalized Audio + CLAP Corpus)
+### Extended Datasets — 16 True Musical Genres (`1 979` Tracks, RMS-Normalized + CLAP)
 
-Language-specific buckets are replaced by **16 language-agnostic musical genres** extracted uniformly with RMS loudness normalization (`target_rms = 0.12`) across curated audio corpora (`GTZAN`, `MTG-Jamendo`, `FMA-small`, `Navrasa 5000`, `GACMIS`, `Soul-RnB`, `Hindustani Raga`, and `MARBLE`), alongside `512`-dim `laion/clap-htsat-unfused` semantic audio embeddings in the web classifier:
+In addition to the core 10-genre GTZAN benchmark above, `web_app/` extends coverage to **16 language-agnostic musical genres** extracted with RMS loudness normalization (`target_rms = 0.12`) across `GTZAN`, `GACMIS`, `Navrasa 5000`, `MTG-Jamendo`, `FMA-small`, `Soul-RnB`, `Hindustani Raag`, and `MARBLE`, paired with `512`-dim `laion/clap-htsat-unfused` semantic audio embeddings:
 
-| Musical Genre | Sources & Track Counts |
+| Field | Value |
 |---|---|
-| `pop` (140) | GTZAN `pop` (75) + `Navrasa` Punjabi Pop (35) + `GACMIS` Bollywood Pop (30) |
-| `hip_hop_rap` (135) | GTZAN `hiphop` (55) + `Navrasa` Desi Hip-Hop (30) + `GACMIS` Bollywood Rap (25) + MTG-Jamendo (25) |
-| `electronic_edm` (135) | `Navrasa` Techno (65) + FMA-small `Electronic` (35) + MTG-Jamendo (35) |
-| `trap` (92) | `Navrasa` Phonk / Trap (90) + MTG-Jamendo `trap` (2) |
-| `soul_rnb` (118) | Hugging Face `ylacombe/music_genres_Soul-RnB` (88) + MTG-Jamendo `soul`/`rnb` (30) |
-| `rock` (130) | GTZAN `rock` (80) + FMA-small `Rock` (50) |
-| `metal` (153) | GTZAN `metal` (99) + MTG-Jamendo `metal` (54) |
-| `folk_traditional` (130) | FMA-small `Folk` (40) + MTG-Jamendo `folk` (30) + `GACMIS` Garhwali (30) & Bhojpuri (30) |
-| `classical` (135) | GTZAN `classical` (60) + MTG-Jamendo `classical` (75) |
-| `indian_classical` (130) | Hugging Face `neerajaabhyankar/hindustani-raag-small` (95) + `GACMIS` Ghazal (35) |
-| `jazz` (178) | GTZAN `jazz` (99) + MTG-Jamendo `jazz` (70) + `MARBLE` Swing/Bossa/Jazz (9) |
-| `blues` (129) | GTZAN `blues` (99) + MTG-Jamendo `blues` (30) |
-| `country` (130) | GTZAN `country` (99) + MTG-Jamendo `country` (31) |
-| `reggae_caribbean` (134) | GTZAN `reggae` (99) + MTG-Jamendo `reggae` (35) |
-| `sufi_qawwali` (35) | `GACMIS` verified Sufi & Qawwali tracks only (35) |
-| `religious` (75) | `GACMIS` Bhajan (68) + MTG-Jamendo `gospel`/`christian` (5) + `MARBLE` Choir (2) |
-| **Combined total** | **1 979 rows × 60 columns (16 musical genres)** |
-| **Tabular vs. CLAP Hybrid** | Tabular SVM (RBF): CV Macro-F1 = `0.6016`, Test Acc = `0.5884`; **CLAP Hybrid (`Audio+Text`)**: CV Macro-F1 = **`0.7212`**, Test Acc = **`0.7096`** (Supervised CLAP 5-fold CV = **`81.35%`**) |
-
+| **Sources** | `GTZAN` + `GACMIS` (`bollywood`, `sufi`, `ghazal`, `garhwali`, `bhojpuri`, `bhajan`) + `Navrasa 5000` (`Punjabi_Pop`, `Desi_Hip-Hop`, `Techno`, `Phonk`) + `MTG-Jamendo` + `FMA-small` + `Soul-RnB` + `Hindustani Raag` + `MARBLE` |
+| **16 Genres** | `pop` (140), `hip_hop_rap` (135), `electronic_edm` (135), `trap` (92), `soul_rnb` (118), `rock` (130), `metal` (153), `folk_traditional` (130), `classical` (135), `indian_classical` (130), `jazz` (178), `blues` (129), `country` (130), `reggae_caribbean` (134), `sufi_qawwali` (35), `religious` (75) |
+| **Combined total** | 1 979 rows × 60 columns (same 57 GTZAN predictive features + optional 512-dim CLAP embeddings) |
+| **Extended results** | Tabular `SVM (RBF)`: CV Macro-F1 = `0.6016`, Test Acc = `0.5884`, Macro-F1 = `0.5520`; **CLAP Hybrid (`Audio+Text`)**: CV Macro-F1 = **`0.7212`**, Test Acc = **`0.7096`**, Macro-F1 = **`0.6785`** (Supervised CLAP alone: `81.35%` 5-fold CV / `79.04%` test accuracy) |
 ---
 
 ## Setup and installation
@@ -167,11 +155,9 @@ The helper functions are in `src/database_utils.py`. The database file is exclud
 
 ### Models compared
 1. **Baseline** — DummyClassifier (majority class) — lower bound
-2. **Logistic Regression** — linear classifier with `StandardScaler` and L-BFGS solver
-3. **KNN (k=7)** — distance-weighted k-nearest neighbors with `StandardScaler`
-4. **SVM (RBF kernel)** — margin-based, `C=10`, scaled features
-5. **Random Forest** — 200 trees, no scaling required
-6. **CLAP Hybrid (`Audio+Text`, Web App)** — Soft-voting ensemble (`SVM + LR + MLP`) on `512`-dim `laion/clap-htsat-unfused` audio embeddings blended `50/50` with semantic CLAP genre prompts
+2. **Logistic Regression** — linear classifier with StandardScaler and L-BFGS solver
+3. **SVM (RBF kernel)** — margin-based, C=10, scaled features
+4. **Random Forest** — 200 trees, no scaling required
 
 ### Evaluation metrics
 - Test accuracy
@@ -180,29 +166,31 @@ The helper functions are in `src/database_utils.py`. The database file is exclud
 - Per-class precision, recall, F1 (classification report)
 - Confusion matrix (labelled plot)
 
-### Results — Unified 16-Genre Corpus (1 979 Tracks, 80/20 Stratified Split)
+### Results — Real GTZAN Dataset (verified, executed)
 
-| Model | Feature Set | CV Macro-F1 | Test Accuracy | Test Macro-F1 |
-|---|---|---|---|---|
-| Baseline (Majority) | — | — | `0.0909` | `0.0104` |
-| KNN (k=7) | 57 GTZAN | `0.5413` | `0.5202` | `0.4948` |
-| Logistic Regression | 57 GTZAN | `0.5306` | `0.5505` | `0.5351` |
-| Random Forest | 57 GTZAN | `0.5562` | `0.5556` | `0.5071` |
-| SVM (RBF) | 57 GTZAN | `0.6016` | `0.5884` | `0.5520` |
-| **CLAP Hybrid (`Audio+Text`)** | **512-d CLAP** | **`0.7212`** | **`0.7096`** | **`0.6785`** |
+The notebook was executed end-to-end on the real GTZAN dataset (1 000 tracks, 10 genres).
 
-*(Supervised CLAP alone reached **`81.35%`** 5-fold CV accuracy / **`79.04%`** held-out test accuracy; blending `50%` zero-shot CLAP genre prompts maximizes real-world generalization across vocal jazz, soul/R&B, folk, and metal.)*
-
-**Feature reduction (SelectKBest k=15 vs full 57 tabular features on `1 979` tracks):**
-
-| Model | Full Test Macro-F1 | Reduced (`k=15`) Macro-F1 | Change |
+| Model | CV Macro-F1 | Test Accuracy | Test Macro-F1 |
 |---|---|---|---|
-| Logistic Regression | `0.5351` | `0.4229` | `-0.1122` |
-| SVM | `0.5520` | `0.4553` | `-0.0967` |
-| Random Forest | `0.5071` | `0.4523` | `-0.0548` |
-| KNN (k=7) | `0.4948` | `0.4202` | `-0.0746` |
+| Baseline (Majority) | 0.018 | 0.100 | 0.018 |
+| Random Forest | 0.697 | 0.690 | 0.682 |
+| Logistic Regression | 0.717 | 0.710 | 0.711 |
+| **SVM (RBF)** | **0.748** | **0.765** | **0.764** |
 
-> Across all four tabular classifiers, reducing features **decreased** performance — the full 57-feature set carries useful signal that SelectKBest with 15 features discards.
+**Feature reduction (SelectKBest k=15 vs full 57 features):**
+
+| Model | Full Macro-F1 | Reduced Macro-F1 | Change |
+|---|---|---|---|
+| Logistic Regression | 0.711 | 0.650 | -0.061 |
+| SVM | 0.764 | 0.653 | -0.111 |
+| Random Forest | 0.682 | 0.631 | -0.051 |
+
+> On the real dataset, reducing features **decreased** performance — the full 57-feature set carries useful signal that SelectKBest with 15 features discards. This is an honest, informative finding.
+
+**Top 15 features selected (ANOVA F-score):**
+`chroma_stft_mean`, `mfcc1_mean`, `spectral_bandwidth_mean`, `rolloff_mean`,
+`spectral_centroid_mean`, `spectral_centroid_var`, `mfcc4_mean`, `perceptr_var`,
+`mfcc2_mean`, `rms_mean`, `chroma_stft_var` + 4 others
 
 ---
 
@@ -210,23 +198,26 @@ The helper functions are in `src/database_utils.py`. The database file is exclud
 
 - **Original feature count**: 57 (from 60 raw CSV columns, excluding `length`, `filename`, `label`)
 - **Reduced feature count**: 15 (SelectKBest, ANOVA F-score)
-- **Result**: reducing features from 57 to 15 caused macro-F1 to decline across all four classifiers (LR: -0.1566, SVM: -0.1227, KNN: -0.0913, RF: -0.0827), showing that non-linear decision boundaries and distance metrics benefit from the full 57-dimensional acoustic representation.
+- **Top selected features**: include `chroma_stft_mean`, `mfcc1_mean`, `spectral_bandwidth_mean`, `rolloff_mean`, `spectral_centroid_mean`, `spectral_centroid_var`, `mfcc4_mean`, `perceptr_var`, `mfcc2_mean`, `rms_mean`, `chroma_stft_var`.
+- **Result**: on the real GTZAN dataset, reducing features from 57 to 15 caused macro-F1 to decline across all three classifiers (LR: -0.061, SVM: -0.111, RF: -0.051). This demonstrates that the full 57-dimensional acoustic feature space carries valuable complementary information that SelectKBest discards.
 
 ---
 
 ## Genre confusion (audio/AI reflection)
 
-Evidence from the executed confusion matrix on the 16-genre held-out test set (`SVM (RBF)`):
-- **Strong separation**: **Metal**, **Classical**, **Blues**, and **Jazz** separate reliably once RMS loudness normalization removes era mastering bias between 2002 GTZAN masters and modern streaming recordings (`GaspardNW/Metal_RAW_AUDIO`).
-- **Top pairwise confusions**: **Reggae → Hip-Hop** (4), **Pop → Electronic/EDM** (4), **Sufi & Qawwali → Pop** (3), **Soul & R&B → Rock** (3), **Rock → Blues** (3), **Religious (Bhajan) → Sufi & Qawwali** (3), **Country → Rock** (3), and **Trap → Hip-Hop** (2).
-- **Acoustic explanation**: Reggae/Hip-Hop and Pop/Electronic share drum grooves and synth basslines; Rock shares guitar riffs with Blues and Country; Indian devotional vocals (`Bhajan`) share harmonic phrasing and traditional percussion with `Sufi & Qawwali`.
+Evidence from the confusion matrix and classification report of the best model (SVM RBF):
+- **Metal** achieved the highest precision (0.94) and F1-score (0.86), though 3 tracks were misclassified as blues due to shared guitar distortion and pentatonic blues roots.
+- **Classical ↔ Jazz** exhibited the highest mutual confusion (3 classical -> jazz, 2 jazz -> classical; 5 total) due to shared dynamic acoustic instrumentation (pianos, upright basses, woodwinds) and lower continuous percussiveness.
+- **Disco** had the lowest recall (0.55, F1 = 0.61), commonly confused with pop (3 tracks), rock (2 tracks), and others due to danceable rhythms, shared instrumentation, and upbeat tempos.
+- **Rock ↔ Country** (2 rock -> country, 1 country -> rock) overlap due to similar band arrangements, guitar textures, and mid-tempo rhythmic structures.
+- **Pop → Reggae** (3 tracks) and **Pop ↔ Classical** (2 tracks) reflect diverse acoustic arrangements within pop.
 
 ---
 
 ## Limitations
 
-- Combining vintage 2002 GTZAN recordings with modern FMA, Jamendo, YouTube, and regional recordings introduces subtle codec/mastering differences despite RMS normalization.
-- Feature extraction relies on fixed 30-second summary statistics; sequential spectrogram CNNs could better capture temporal structure.
+- GTZAN is small (1 000 clips, 30 s each) and dated (2002). Generalisation to modern streaming music is uncertain.
+- Feature extraction parameters are fixed; different windows would change values.
 - The song-similarity recommender uses cosine similarity on standardised features — musical similarity in the human sense is not guaranteed.
 
 ---
@@ -237,6 +228,17 @@ Evidence from the executed confusion matrix on the 16-genre held-out test set (`
 - Apply a CNN on mel-spectrogram images.
 - Tune hyperparameters with GridSearchCV.
 - Extend with a modern, larger dataset.
+
+---
+
+## Implemented Extensions — `web_app/` (Genre Lens + CLAP Hybrid) & `presentation/`
+
+The standalone `web_app/` folder implements several of these extensions without modifying the core GTZAN notebook or tests:
+
+- **Direct Audio Feature Extraction (`web_app/core/audio_features.py`)**: Extracts centered 30-second RMS-normalized (`target_rms = 0.12`) GTZAN 57-feature vectors, Mel spectrograms, and 12-bin chromagrams from `.wav`, `.mp3`, `.opus`, `.m4a`, `.flac`, `.ogg`, `.aac`, and `.au`.
+- **CLAP Hybrid Classifier (`web_app/core/clap_features.py`, `web_app/train_model.py`)**: Combines a soft-voting ensemble (`SVM + LR + MLP`) on `512`-dim `laion/clap-htsat-unfused` audio embeddings (`50%`) with zero-shot CLAP semantic text prompts (`50%`), alongside `KNN (k=7)`, `Logistic Regression`, `SVM (RBF)`, and `Random Forest`.
+- **Interactive Web App (`web_app/app.py`, `web_app/templates/index.html`)**: Local Flask interface with waveform playback, multi-model voting, 5-category acoustic explanations, closest-clip cosine similarity, collapsible Decision Graphs & Pipeline Evaluation Graphs (`web_app/plots/`), and click-to-zoom lightbox. See `web_app/README.md` for startup instructions.
+- **Presentation (`presentation/IDC409_Music_Genre_Classification.pptx`)**: 12-slide presentation with speaker notes covering data preparation, EDA, SQLite, modeling improvements, CLAP Hybrid architecture, and confusion analysis.
 
 ---
 
