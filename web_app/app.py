@@ -26,21 +26,22 @@ import soundfile as sf
 from flask import Flask, jsonify, render_template, request, send_file
 from werkzeug.utils import secure_filename
 
-PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
-if PROJECT_ROOT not in sys.path:
-    sys.path.insert(0, PROJECT_ROOT)
+WEB_APP_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(WEB_APP_DIR)
 SRC_DIR = os.path.join(PROJECT_ROOT, "src")
-if SRC_DIR not in sys.path:
-    sys.path.insert(0, SRC_DIR)
+PLOTS_DIR = os.path.join(WEB_APP_DIR, "plots")
+for _p in (WEB_APP_DIR, PROJECT_ROOT, SRC_DIR):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 import database_utils as dbu
-from src.audio_features import (
+from core.audio_features import (
     extract_features_and_visuals,
     find_ffmpeg_executable,
     load_audio_clip,
 )
-from src.clap_features import extract_clap_embedding
-from src.genre_explainer import analyze_clip_with_bundle
+from core.clap_features import extract_clap_embedding
+from core.genre_explainer import analyze_clip_with_bundle
 from train_model import (
     DEFAULT_BUNDLE_PATH,
     DEFAULT_DB_PATH,
@@ -62,7 +63,7 @@ ALLOWED_PLOT_FILES = {
     "eda_correlation.png",
 }
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder=os.path.join(WEB_APP_DIR, "templates"))
 app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 100 MB max upload
 app.config["TEMPLATES_AUTO_RELOAD"] = True
 
@@ -247,7 +248,9 @@ def api_db_songs():
 def api_plot(plot_name: str):
     if plot_name not in ALLOWED_PLOT_FILES:
         return jsonify({"error": "Plot not found."}), 404
-    plot_path = os.path.join(PROJECT_ROOT, "data", plot_name)
+    plot_path = os.path.join(PLOTS_DIR, plot_name)
+    if not os.path.exists(plot_path):
+        plot_path = os.path.join(PROJECT_ROOT, "data", plot_name)
     if not os.path.exists(plot_path):
         return jsonify({"error": f"{plot_name} has not been generated yet."}), 404
     return send_file(plot_path, mimetype="image/png")
